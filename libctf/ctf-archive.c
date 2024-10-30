@@ -670,7 +670,7 @@ ctf_dict_open_cached (ctf_archive_t *arc, const char *name, int *errp)
   if (arc->ctfi_dicts == NULL)
     if ((arc->ctfi_dicts
 	 = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
-			       free, ctf_cached_dict_close)) == NULL)
+			       free, ctf_cached_dict_close, fp)) == NULL)
       goto oom;
 
   if (ctf_dynhash_insert (arc->ctfi_dicts, dupname, fp) < 0)
@@ -869,7 +869,7 @@ ctf_arc_lookup_sym_or_name (ctf_archive_t *wrapper, unsigned long symidx,
     {
       if ((wrapper->ctfi_symnamedicts = ctf_dynhash_create (ctf_hash_string,
 							    ctf_hash_eq_string,
-							    free, NULL)) == NULL)
+							    free, NULL, NULL)) == NULL)
 	{
 	  if (errp)
 	    *errp = ENOMEM;

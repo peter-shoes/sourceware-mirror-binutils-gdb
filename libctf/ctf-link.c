@@ -198,7 +198,7 @@ ctf_link_add (ctf_dict_t *fp, ctf_archive_t *ctf, const char *name,
   if (fp->ctf_link_inputs == NULL)
     fp->ctf_link_inputs = ctf_dynhash_create (ctf_hash_string,
 					      ctf_hash_eq_string, free,
-					      ctf_link_input_close);
+					      ctf_link_input_close, fp);
 
   if (fp->ctf_link_inputs == NULL)
     return (ctf_set_errno (fp, ENOMEM));
@@ -384,7 +384,7 @@ ctf_link_add_cu_mapping (ctf_dict_t *fp, const char *from, const char *to)
   if (fp->ctf_link_in_cu_mapping == NULL)
     fp->ctf_link_in_cu_mapping = ctf_dynhash_create (ctf_hash_string,
 						     ctf_hash_eq_string, free,
-						     free);
+						     free, fp);
   if (fp->ctf_link_in_cu_mapping == NULL)
     goto oom;
 
@@ -392,7 +392,7 @@ ctf_link_add_cu_mapping (ctf_dict_t *fp, const char *from, const char *to)
     fp->ctf_link_out_cu_mapping = ctf_dynhash_create (ctf_hash_string,
 						      ctf_hash_eq_string, free,
 						      (ctf_hash_free_fun)
-						      ctf_dynhash_destroy);
+						      ctf_dynhash_destroy, fp);
   if (fp->ctf_link_out_cu_mapping == NULL)
     goto oom;
 
@@ -434,7 +434,7 @@ ctf_link_add_cu_mapping (ctf_dict_t *fp, const char *from, const char *to)
   if ((one_out = ctf_dynhash_lookup (fp->ctf_link_out_cu_mapping, t)) == NULL)
     {
       if ((one_out = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
-					 free, NULL)) == NULL)
+					 free, NULL, fp)) == NULL)
 	goto oom;
       if ((err = ctf_dynhash_insert (fp->ctf_link_out_cu_mapping,
 				     t, one_out)) < 0)
@@ -1550,7 +1550,7 @@ ctf_link (ctf_dict_t *fp, int flags)
     fp->ctf_link_outputs = ctf_dynhash_create (ctf_hash_string,
 					       ctf_hash_eq_string, free,
 					       (ctf_hash_free_fun)
-					       ctf_dict_close);
+					       ctf_dict_close, fp);
 
   if (fp->ctf_link_outputs == NULL)
     return ctf_set_errno (fp, ENOMEM);
@@ -1714,7 +1714,7 @@ ctf_link_shuffle_syms (ctf_dict_t *fp)
     {
       fp->ctf_dynsyms = ctf_dynhash_create (ctf_hash_string,
 					    ctf_hash_eq_string,
-					    NULL, free);
+					    NULL, free, fp);
       if (!fp->ctf_dynsyms)
 	{
 	  ctf_set_errno (fp, ENOMEM);

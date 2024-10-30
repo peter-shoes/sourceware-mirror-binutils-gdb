@@ -381,3 +381,26 @@ ctf_assert_fail_internal (ctf_dict_t *fp, const char *file, size_t line,
   ctf_err_warn (fp, 0, 0, _("%s: %lu: libctf assertion failed: %s"),
 		file, (long unsigned int) line, exprstr);
 }
+
+int
+ctf_threadsafe (ctf_dict_t *fp, int state)
+{
+  ctf_dedup_t *d = &fp->ctf_dedup;
+  int err;
+
+  fp->is_threadsafe = state;
+
+  if (state)
+    {
+	  if ((err = pthread_mutex_init (&d->ctf_populate_map_lock, NULL)) != 0)
+		return ctf_set_errno (fp, err);
+	  if ((err = pthread_mutex_init (&d->ctf_hash_function_lock, NULL)) != 0)
+		return ctf_set_errno (fp, err);
+    }
+  else
+    {
+	  pthread_mutex_destroy (&d->ctf_populate_map_lock);
+	  pthread_mutex_destroy (&d->ctf_hash_function_lock);
+    }
+  return 0;
+}

@@ -266,6 +266,30 @@
    all their refs to parent strings appropriately updated without having to
    do anything at all at child write time.  */
 
+/* The structure used to store arguments to ctf_dedup_hash_type.
+   Used to pass information to threads, namely to pass the start and length of
+   the chunk of inputs to process.  */
+typedef struct ctf_hash_args
+{
+  ctf_dict_t *output;
+  ctf_dict_t **inputs;
+  int inputs_start, inputs_length;
+} ctf_hash_args_t;
+
+/* The structure used to store arguments for ctf_dedup_populate_mappings.  */
+struct ctf_mappings_args_stash
+{
+  ctf_list_t *list;
+  ctf_dict_t *fp;
+  ctf_dict_t *input;
+  ctf_dict_t **inputs;
+  int input_num;
+  ctf_id_t type;
+  void *id;
+  const char *decorated_name;
+  const char *hval;
+};
+
 /* Possible future optimizations are flagged with 'optimization opportunity'
    below.  */
 
@@ -525,7 +549,9 @@ ctf_dedup_is_stub (const char *name, int kind, int fwdkind, int flags)
    a different origin), in which case it must go to -1, "shared".)
 
    Only called for forwards or forwardable types with names, when the link mode
-   is CTF_LINK_SHARE_DUPLICATED.  */
+   is CTF_LINK_SHARE_DUPLICATED.
+
+   This function threadsafe.  */
 static int
 ctf_dedup_record_origin (ctf_dict_t *fp, int input_num, const char *decorated,
 			 void *id)
@@ -1097,8 +1123,8 @@ ctf_dedup_hash_type (ctf_dict_t *fp, ctf_dict_t *input,
 	  ctf_dprintf ("%lu: Known hash for ID %i/%lx: %s\n", depth, input_num,
 		       type,  hval);
 #endif
-	  populate_fun (fp, input, inputs, input_num, type, type_id,
-			decorated, hval);
+		  populate_fun (fp, input, inputs, input_num, type, type_id, decorated,
+						hval);
 
 	  return hval;
 	}
@@ -1158,6 +1184,35 @@ ctf_dedup_hash_type (ctf_dict_t *fp, ctf_dict_t *input,
 
 static int
 ctf_dedup_count_name (ctf_dict_t *fp, const char *name, void *id);
+
+static int
+ctf_dedup_stash_mappings (ctf_dict_t *fp, ctf_dict_t *input _libctf_unused_,
+						  ctf_dict_t **inputs _libctf_unused_,
+						  int input_num _libctf_unused_,
+						  ctf_id_t type _libctf_unused_, void *id,
+						  const char *decorated_name, const char *hval)
+{
+  ctf_dedup_t *d = &fp->ctf_dedup;
+  ctf_mappings_args_stash_t *mas;
+
+  if ((mas = malloc (sizeof (ctf_mappings_args_stash_t))) == NULL)
+	goto oom;
+
+  if (fp->is_threadsafe != 0)
+	pthread_mutex_lock (&(d->ctf_populate_map_lock));
+
+  *mas = (ctf_mappings_args_stash_t) { d->mappings_stash->list, fp,
+  									   input, inputs, input_num, type, id,
+									   decorated_name, hval };
+  ctf_list_append (d->mappings_stash->list, mas);
+
+  if (fp->is_threadsafe != 0)
+	pthread_mutex_unlock (&(d->ctf_populate_map_lock));
+
+  return 0;
+oom:
+  return (ctf_set_errno (fp, ENOMEM));
+}
 
 /* Populate a number of useful mappings not directly used by the hashing
    machinery: the output mapping, the cd_name_counts mapping from name -> hash
@@ -1293,6 +1348,42 @@ ctf_dedup_populate_mappings (ctf_dict_t *fp, ctf_dict_t *input _libctf_unused_,
   return 0;
 }
 
+/* Thread worker function to call ctf_dedup_hash_type.  */
+static void *
+ctf_dedup_thread_worker (void *arg)
+{
+  ctf_next_t *it = NULL;
+  ctf_hash_args_t *args = arg;
+  int i;
+
+  for (i = args->inputs_start; i < (args->inputs_start + args->inputs_length); i++)
+	{
+	  ctf_id_t id;
+
+	  while ((id = ctf_type_next (args->inputs[i], &it, NULL, 1))
+			!= CTF_ERR)
+		{
+		  if (ctf_dedup_hash_type (args->output, args->inputs[i],
+								  args->inputs, i, id, 0, 0,
+								  ctf_dedup_stash_mappings)
+			  == NULL)
+			goto err; /* errno is set for us.  */
+		}
+
+	  if (ctf_errno (args->inputs[i]) != ECTF_NEXT_END)
+		{
+		  ctf_set_errno (args->output, ctf_errno (args->inputs[i]));
+		  ctf_err_warn (args->output, 0, 0,
+						_ ("iteration failure computing type hashes"));
+		  goto err;
+		}
+	}
+  return NULL;
+err:
+  args->output->ctf_dedup.cd_abort = ctf_errno (args->inputs[i]);
+  return NULL;
+}
+
 static int
 ctf_dedup_count_name (ctf_dict_t *fp, const char *name, void *id)
 {
@@ -1310,7 +1401,7 @@ ctf_dedup_count_name (ctf_dict_t *fp, const char *name, void *id)
     {
       if ((name_counts = ctf_dynhash_create (ctf_hash_string,
 					     ctf_hash_eq_string,
-					     NULL, NULL)) == NULL)
+					     NULL, NULL, fp)) == NULL)
 	  return ctf_set_errno (fp, errno);
       if (ctf_dynhash_cinsert (d->cd_name_counts, name, name_counts) < 0)
 	{
@@ -1641,7 +1732,7 @@ ctf_dedup_init (ctf_dict_t *fp)
 #if IDS_NEED_ALLOCATION
   if ((d->cd_id_to_dict_t = ctf_dynhash_create (ctf_hash_type_id_key,
 						ctf_hash_eq_type_id_key,
-						free, NULL)) == NULL)
+						free, NULL, fp)) == NULL)
     goto oom;
 #endif
 
@@ -1649,63 +1740,63 @@ ctf_dedup_init (ctf_dict_t *fp)
     {
       if ((d->cd_decorated_names[i] = ctf_dynhash_create (ctf_hash_string,
 							  ctf_hash_eq_string,
-							  NULL, NULL)) == NULL)
+							  NULL, NULL, fp)) == NULL)
 	goto oom;
     }
 
   if ((d->cd_name_counts
        = ctf_dynhash_create (ctf_hash_string,
 			     ctf_hash_eq_string, NULL,
-			     (ctf_hash_free_fun) ctf_dynhash_destroy)) == NULL)
+			     (ctf_hash_free_fun) ctf_dynhash_destroy, fp)) == NULL)
     goto oom;
 
   if ((d->cd_type_hashes
        = ctf_dynhash_create (ctf_hash_integer,
 			     ctf_hash_eq_integer,
-			     NULL, NULL)) == NULL)
+			     NULL, NULL, fp)) == NULL)
     goto oom;
 
   if ((d->cd_struct_origin
        = ctf_dynhash_create (ctf_hash_string,
 			     ctf_hash_eq_string,
-			     NULL, NULL)) == NULL)
+			     NULL, NULL, fp)) == NULL)
     goto oom;
 
   if ((d->cd_citers
        = ctf_dynhash_create (ctf_hash_string,
 			     ctf_hash_eq_string, NULL,
-			     (ctf_hash_free_fun) ctf_dynset_destroy)) == NULL)
+			     (ctf_hash_free_fun) ctf_dynset_destroy, fp)) == NULL)
     goto oom;
 
   if ((d->cd_output_mapping
        = ctf_dynhash_create (ctf_hash_string,
 			     ctf_hash_eq_string, NULL,
-			     (ctf_hash_free_fun) ctf_dynset_destroy)) == NULL)
+			     (ctf_hash_free_fun) ctf_dynset_destroy, fp)) == NULL)
     goto oom;
 
   if ((d->cd_output_first_gid
        = ctf_dynhash_create (ctf_hash_string,
 			     ctf_hash_eq_string,
-			     NULL, NULL)) == NULL)
+			     NULL, NULL, fp)) == NULL)
     goto oom;
 
 #ifdef ENABLE_LIBCTF_HASH_DEBUGGING
   if ((d->cd_output_mapping_guard
        = ctf_dynhash_create (ctf_hash_integer,
-			     ctf_hash_eq_integer, NULL, NULL)) == NULL)
+			     ctf_hash_eq_integer, NULL, NULL, fp)) == NULL)
     goto oom;
 #endif
 
   if ((d->cd_input_nums
        = ctf_dynhash_create (ctf_hash_integer,
 			     ctf_hash_eq_integer,
-			     NULL, NULL)) == NULL)
+			     NULL, NULL, fp)) == NULL)
     goto oom;
 
   if ((d->cd_emission_struct_members
        = ctf_dynhash_create (ctf_hash_integer,
 			     ctf_hash_eq_integer,
-			     NULL, NULL)) == NULL)
+			     NULL, NULL, fp)) == NULL)
     goto oom;
 
   if ((d->cd_conflicting_types
@@ -1934,8 +2025,10 @@ ctf_dedup (ctf_dict_t *output, ctf_dict_t **inputs, uint32_t ninputs,
 	   int cu_mapped)
 {
   ctf_dedup_t *d = &output->ctf_dedup;
-  size_t i;
-  ctf_next_t *it = NULL;
+  size_t i, nmod, ndiv, nthreads, uthreads;
+
+  nthreads = sysconf (_SC_NPROCESSORS_ONLN); /* TODO: mod this.  */
+  uthreads = 0;
 
   if (ctf_dedup_init (output) < 0)
     return -1; 					/* errno is set for us.  */
@@ -1970,25 +2063,54 @@ ctf_dedup (ctf_dict_t *output, ctf_dict_t **inputs, uint32_t ninputs,
      IDs in cd_output_mapping.  */
 
   ctf_dprintf ("Computing type hashes\n");
-  for (i = 0; i < ninputs; i++)
-    {
-      ctf_id_t id;
 
-      while ((id = ctf_type_next (inputs[i], &it, NULL, 1)) != CTF_ERR)
+  /* Divide the number of inputs into ndiv contiguous groups, where each of
+     the nthread threads will get an ~equal amount of work.
+     if ninputs % nthreads != 0, then the result -- ndiv -- will be used to add
+     one additional input to process for the first ndiv threads.
+     During this process, increment uthreads for each of the used threads,
+     so that pthread_create does not spawn more threads than we have work
+     for.  */
+
+  ctf_hash_args_t *thread_args = calloc (nthreads, sizeof (ctf_hash_args_t));
+  pthread_t *threads = calloc ( nthreads, sizeof (pthread_t));
+
+  nmod = ninputs % nthreads;
+  ndiv = (ninputs - nmod) / nthreads;
+  for (i = 0; i < nmod; i++)
 	{
-	  if (ctf_dedup_hash_type (output, inputs[i], inputs,
-				   i, id, 0, 0,
-				   ctf_dedup_populate_mappings) == NULL)
-	    goto err;				/* errno is set for us.  */
+	  thread_args[i] = (ctf_hash_args_t) { output, inputs, (i * (ndiv + 1)), (ndiv + 1) };
+	  uthreads++;
 	}
-      if (ctf_errno (inputs[i]) != ECTF_NEXT_END)
+  for (i = (nmod * (ndiv + 1)); i < nthreads; i++)
 	{
-	  ctf_set_errno (output, ctf_errno (inputs[i]));
-	  ctf_err_warn (output, 0, 0, _("iteration failure "
-					"computing type hashes"));
-	  goto err;
+	  thread_args[i] = (ctf_hash_args_t){ output, inputs, (i * ndiv), ndiv };
+	  uthreads++;
 	}
-    }
+  ctf_threadsafe (output, 1);
+  for (i = 0; i < uthreads; i++)
+	pthread_create(&threads[i], NULL, ctf_dedup_thread_worker, &thread_args[i]);
+  for (i = 0; i < uthreads; i++)
+	{
+	  pthread_join(threads[i], NULL);
+	  if (output->ctf_dedup.cd_abort == -1)
+		goto err;
+	}
+  ctf_threadsafe (output, 0);
+
+  /* Step through mappings_stash and pass each node as an arg to
+	 ctf_dedup_populate_mappings.  */
+  ctf_mappings_args_stash_t *tmp = output->ctf_dedup.mappings_stash;
+  ctf_mappings_args_stash_t *hold = tmp;
+  while (ctf_list_prev (tmp) != NULL)
+	{
+	  ctf_dedup_populate_mappings (tmp->fp, tmp->input, tmp->inputs,
+								   tmp->input_num, tmp->type, tmp->id,
+								   tmp->decorated_name, tmp->hval);
+	  tmp = (ctf_mappings_args_stash_t *) ctf_list_prev (tmp);
+	  free (hold);
+	  hold = tmp;
+	}
 
   /* Go through the cd_name_counts name->hash->count mapping for all CTF
      namespaces: any name with many hashes associated with it at this stage is
@@ -2739,13 +2861,13 @@ ctf_dedup_emit_type (const char *hval, ctf_dict_t *output, ctf_dict_t **inputs,
   if (!target->ctf_dedup.cd_output_emission_hashes)
     if ((target->ctf_dedup.cd_output_emission_hashes
 	 = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
-			      NULL, NULL)) == NULL)
+			      NULL, NULL, output)) == NULL)
       goto oom_hash;
 
   if (!target->ctf_dedup.cd_output_emission_conflicted_forwards)
     if ((target->ctf_dedup.cd_output_emission_conflicted_forwards
 	 = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
-			      NULL, NULL)) == NULL)
+			      NULL, NULL, output)) == NULL)
       goto oom_hash;
 
   switch (kind)
@@ -3168,7 +3290,7 @@ ctf_dedup_strings (ctf_dict_t *fp)
   void *dict;
 
   str_counts = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
-				   NULL, NULL);
+				   NULL, NULL, fp);
   if (!str_counts)
     return ctf_set_errno (fp, ENOMEM);
 

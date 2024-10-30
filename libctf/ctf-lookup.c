@@ -734,13 +734,13 @@ ctf_lookup_symbol_idx (ctf_dict_t *fp, const char *symname, int try_parent,
   if (!cache->ctf_symhash_func)
     if ((cache->ctf_symhash_func = ctf_dynhash_create (ctf_hash_string,
 						       ctf_hash_eq_string,
-						       NULL, NULL)) == NULL)
+						       NULL, NULL, fp)) == NULL)
       goto oom;
 
   if (!cache->ctf_symhash_objt)
     if ((cache->ctf_symhash_objt = ctf_dynhash_create (ctf_hash_string,
 						       ctf_hash_eq_string,
-						       NULL, NULL)) == NULL)
+						       NULL, NULL, fp)) == NULL)
       goto oom;
 
   if (is_function != 0 &&

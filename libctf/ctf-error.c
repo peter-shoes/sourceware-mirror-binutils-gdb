@@ -79,5 +79,13 @@ ctf_errmsg (int error)
 int
 ctf_errno (ctf_dict_t * fp)
 {
-  return fp->ctf_errno;
+  if (fp->is_threadsafe)
+	pthread_mutex_lock (&fp->ctf_dict_state_lock);
+
+int err = fp->ctf_errno;
+
+  if (fp->is_threadsafe)
+	pthread_mutex_unlock (&fp->ctf_dict_state_lock);
+
+  return err;
 }

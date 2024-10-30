@@ -53,7 +53,23 @@ struct ctf_dynhash
   struct htab *htab;
   ctf_hash_free_fun key_free;
   ctf_hash_free_fun value_free;
+  ctf_dict_t *owner; 	 /* Used for multithreading, can be NULL.  */
 };
+
+/* Threadsafety helper function.  */
+static void
+make_func_threadsafe (ctf_dynhash_t *dynhash, int state)
+{
+  ctf_dict_t *fp = dynhash->owner;
+  ctf_dedup_t *d = &fp->ctf_dedup;
+  if (!fp->is_threadsafe)
+	return;
+
+  if (state)
+	pthread_mutex_lock (&d->ctf_hash_function_lock);
+  else
+	pthread_mutex_unlock (&d->ctf_hash_function_lock);
+}
 
 /* Hash and eq functions for the dynhash and hash. */
 
@@ -156,7 +172,7 @@ ctf_dynhash_item_free (void *item)
 ctf_dynhash_t *
 ctf_dynhash_create_sized (unsigned long nelems, ctf_hash_fun hash_fun,
 			  ctf_hash_eq_fun eq_fun, ctf_hash_free_fun key_free,
-			  ctf_hash_free_fun value_free)
+			  ctf_hash_free_fun value_free, ctf_dict_t *fp)
 {
   ctf_dynhash_t *dynhash;
   htab_del del = ctf_dynhash_item_free;
@@ -170,6 +186,7 @@ ctf_dynhash_create_sized (unsigned long nelems, ctf_hash_fun hash_fun,
     }
   if (!dynhash)
     return NULL;
+  dynhash->owner = fp;
 
   if (key_free == NULL && value_free == NULL)
     del = free;
@@ -192,13 +209,16 @@ ctf_dynhash_create_sized (unsigned long nelems, ctf_hash_fun hash_fun,
 
 ctf_dynhash_t *
 ctf_dynhash_create (ctf_hash_fun hash_fun, ctf_hash_eq_fun eq_fun,
-		    ctf_hash_free_fun key_free, ctf_hash_free_fun value_free)
+		    ctf_hash_free_fun key_free, ctf_hash_free_fun value_free,
+			ctf_dict_t *fp)
 {
   /* 7 is arbitrary and not benchmarked yet.  */
 
-  return ctf_dynhash_create_sized (7, hash_fun, eq_fun, key_free, value_free);
+  return ctf_dynhash_create_sized (7, hash_fun, eq_fun, key_free, value_free,
+								   fp);
 }
 
+/* TODO: check for threadsafety.  */
 static ctf_helem_t **
 ctf_hashtab_lookup (struct htab *htab, const void *key, enum insert_option insert)
 {
@@ -206,6 +226,7 @@ ctf_hashtab_lookup (struct htab *htab, const void *key, enum insert_option inser
   return (ctf_helem_t **) htab_find_slot (htab, &tmp, insert);
 }
 
+/* TODO: check for threadsafety.  */
 static ctf_helem_t *
 ctf_hashtab_insert (struct htab *htab, void *key, void *value,
 		    ctf_hash_free_fun key_free,
@@ -247,11 +268,14 @@ ctf_hashtab_insert (struct htab *htab, void *key, void *value,
   return *slot;
 }
 
+/* This function is threadsafe.  */
 int
 ctf_dynhash_insert (ctf_dynhash_t *hp, void *key, void *value)
 {
   ctf_helem_t *slot;
   ctf_hash_free_fun key_free = NULL, value_free = NULL;
+
+  make_func_threadsafe (hp, 1);
 
   if (hp->htab->del_f == ctf_dynhash_item_free)
     {
@@ -271,34 +295,59 @@ ctf_dynhash_insert (ctf_dynhash_t *hp, void *key, void *value)
   if (key_free || value_free)
     slot->owner = hp;
 
+  make_func_threadsafe (hp, 0);
+
   return 0;
 }
 
+/* This function is threadsafe.  */
 void
 ctf_dynhash_remove (ctf_dynhash_t *hp, const void *key)
 {
+  make_func_threadsafe (hp, 1);
+
   ctf_helem_t hep = { (void *) key, NULL, NULL };
   htab_remove_elt (hp->htab, &hep);
+
+  make_func_threadsafe (hp, 0);
+
 }
 
+/* This function is threadsafe.  */
 void
 ctf_dynhash_empty (ctf_dynhash_t *hp)
 {
+  make_func_threadsafe (hp, 1);
+
   htab_empty (hp->htab);
+
+  make_func_threadsafe (hp, 0);
 }
 
+/* This function is threadsafe.  */
 size_t
 ctf_dynhash_elements (ctf_dynhash_t *hp)
 {
-  return htab_elements (hp->htab);
+  make_func_threadsafe (hp, 1);
+
+  size_t elems = htab_elements (hp->htab);
+
+  make_func_threadsafe (hp, 0);
+
+  return elems;
 }
 
+/* This function is threadsafe.  */
 void *
 ctf_dynhash_lookup (ctf_dynhash_t *hp, const void *key)
 {
   ctf_helem_t **slot;
 
+  make_func_threadsafe (hp, 1);
+
   slot = ctf_hashtab_lookup (hp->htab, key, NO_INSERT);
+
+  make_func_threadsafe (hp, 0);
 
   if (slot)
     return (*slot)->value;
@@ -306,14 +355,20 @@ ctf_dynhash_lookup (ctf_dynhash_t *hp, const void *key)
   return NULL;
 }
 
-/* TRUE/FALSE return.  */
+
+/* TRUE/FALSE return.
+   This function is threadsafe.  */
 int
 ctf_dynhash_lookup_kv (ctf_dynhash_t *hp, const void *key,
 		       const void **orig_key, void **value)
 {
   ctf_helem_t **slot;
 
+  make_func_threadsafe (hp, 1);
+
   slot = ctf_hashtab_lookup (hp->htab, key, NO_INSERT);
+
+  make_func_threadsafe (hp, 0);
 
   if (slot)
     {
@@ -332,6 +387,7 @@ typedef struct ctf_traverse_cb_arg
   void *arg;
 } ctf_traverse_cb_arg_t;
 
+/* TODO: check for threadsafety.  */
 static int
 ctf_hashtab_traverse (void **slot, void *arg_)
 {
@@ -342,6 +398,7 @@ ctf_hashtab_traverse (void **slot, void *arg_)
   return 1;
 }
 
+/* TODO: check for threadsafety.  */
 void
 ctf_dynhash_iter (ctf_dynhash_t *hp, ctf_hash_iter_f fun, void *arg_)
 {
@@ -356,6 +413,7 @@ typedef struct ctf_traverse_find_cb_arg
   void *found_key;
 } ctf_traverse_find_cb_arg_t;
 
+/* TODO: check for threadsafety.  */
 static int
 ctf_hashtab_traverse_find (void **slot, void *arg_)
 {
@@ -373,8 +431,13 @@ ctf_hashtab_traverse_find (void **slot, void *arg_)
 void *
 ctf_dynhash_iter_find (ctf_dynhash_t *hp, ctf_hash_iter_find_f fun, void *arg_)
 {
+  make_func_threadsafe (hp, 1);
+
   ctf_traverse_find_cb_arg_t arg = { fun, arg_, NULL };
   htab_traverse (hp->htab, ctf_hashtab_traverse_find, &arg);
+
+  make_func_threadsafe (hp, 0);
+
   return arg.found_key;
 }
 
@@ -385,6 +448,7 @@ typedef struct ctf_traverse_remove_cb_arg
   void *arg;
 } ctf_traverse_remove_cb_arg_t;
 
+/* TODO: check for threadsafety.  */
 static int
 ctf_hashtab_traverse_remove (void **slot, void *arg_)
 {
@@ -400,8 +464,12 @@ void
 ctf_dynhash_iter_remove (ctf_dynhash_t *hp, ctf_hash_iter_remove_f fun,
                          void *arg_)
 {
+  make_func_threadsafe (hp, 1);
+
   ctf_traverse_remove_cb_arg_t arg = { hp->htab, fun, arg_ };
   htab_traverse (hp->htab, ctf_hashtab_traverse_remove, &arg);
+
+  make_func_threadsafe (hp, 0);
 }
 
 /* Traverse a dynhash in arbitrary order, in _next iterator form.
@@ -414,6 +482,9 @@ ctf_dynhash_iter_remove (ctf_dynhash_t *hp, ctf_hash_iter_remove_f fun,
    incredibly clunky, and nearly all error-handling ends up stuffing the result
    of this into some sort of errno or ctf_errno, which is invariably
    positive.  So doing this simplifies essentially all callers.  */
+/* TODO: check for threadsafety.  */
+/* TODO: this does have an fp now, check for improvements.  */
+
 int
 ctf_dynhash_next (ctf_dynhash_t *h, ctf_next_t **it, void **key, void **value)
 {
@@ -479,6 +550,7 @@ ctf_dynhash_next (ctf_dynhash_t *h, ctf_next_t **it, void **key, void **value)
   return ECTF_NEXT_END;
 }
 
+/* TODO: check for threadsafety.  */
 int
 ctf_dynhash_sort_by_name (const ctf_next_hkv_t *one, const ctf_next_hkv_t *two,
 			  void *unused _libctf_unused_)
@@ -493,6 +565,7 @@ ctf_dynhash_sort_by_name (const ctf_next_hkv_t *one, const ctf_next_hkv_t *two,
    Sort keys before iterating over them using the SORT_FUN and SORT_ARG.
 
    If SORT_FUN is null, thunks to ctf_dynhash_next.  */
+/* TODO: check for threadsafety.  */
 int
 ctf_dynhash_next_sorted (ctf_dynhash_t *h, ctf_next_t **it, void **key,
 			 void **value, ctf_hash_sort_f sort_fun, void *sort_arg)
@@ -571,8 +644,13 @@ ctf_dynhash_next_sorted (ctf_dynhash_t *h, ctf_next_t **it, void **key,
 void
 ctf_dynhash_destroy (ctf_dynhash_t *hp)
 {
+  make_func_threadsafe (hp, 1);
+
   if (hp != NULL)
     htab_delete (hp->htab);
+
+  make_func_threadsafe (hp, 0);
+
   free (hp);
 }
 
@@ -779,14 +857,19 @@ ctf_dynset_next (ctf_dynset_t *hp, ctf_next_t **it, void **key)
   return ECTF_NEXT_END;
 }
 
-/* Helper functions for insertion/removal of types.  */
-
+/* Helper functions for insertion/removal of types.
+   This function is threadsafe.  */
 int
 ctf_dynhash_insert_type (ctf_dict_t *fp, ctf_dynhash_t *hp, uint32_t type,
 			 uint32_t name)
 {
   const char *str;
   int err;
+
+  /* Check that we are not modifying an hp who is not owned by this dict.
+	 If the hp was properly initialized, this should pass.  */
+  if (fp != hp->owner)
+	return ctf_set_errno (fp, ECTF_HASHOWNER);
 
   if (type == 0)
     return EINVAL;
@@ -807,6 +890,7 @@ ctf_dynhash_insert_type (ctf_dict_t *fp, ctf_dynhash_t *hp, uint32_t type,
   return err;
 }
 
+/* This function is threadsafe.  */
 ctf_id_t
 ctf_dynhash_lookup_type (ctf_dynhash_t *hp, const char *key)
 {

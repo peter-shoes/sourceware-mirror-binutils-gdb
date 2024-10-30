@@ -62,6 +62,7 @@ ctf_dynhash_cnext (ctf_dynhash_t *h, ctf_next_t **it,
   return ctf_dynhash_next (h, it, (void **) key, (void **) value);
 }
 
+/* This function is threadsafe.  */
 static inline int
 ctf_dynhash_cinsert (ctf_dynhash_t *h, const void *k, const void *v)
 {
@@ -93,16 +94,28 @@ ctf_assert_internal (ctf_dict_t *fp, const char *file, size_t line,
 static inline int
 ctf_set_errno (ctf_dict_t *fp, int err)
 {
+  if (fp->is_threadsafe)
+	pthread_mutex_lock (&fp->ctf_dict_state_lock);
+
   fp->ctf_errno = err;
   /* Don't rely on CTF_ERR here as it will not properly sign extend on 64-bit
      Windows ABI.  */
+
+  if (fp->is_threadsafe)
+	pthread_mutex_unlock (&fp->ctf_dict_state_lock);
   return -1;
 }
 
 static inline ctf_id_t
 ctf_set_typed_errno (ctf_dict_t *fp, int err)
 {
+  if (fp->is_threadsafe)
+	pthread_mutex_lock (&fp->ctf_dict_state_lock);
+
   fp->ctf_errno = err;
+
+  if (fp->is_threadsafe)
+	pthread_mutex_unlock (&fp->ctf_dict_state_lock);
   return CTF_ERR;
 }
 

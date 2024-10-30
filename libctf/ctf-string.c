@@ -211,20 +211,20 @@ ctf_str_create_atoms (ctf_dict_t *fp)
   size_t i;
 
   fp->ctf_str_atoms = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
-					  NULL, ctf_str_free_atom);
+					  NULL, ctf_str_free_atom, fp);
   if (!fp->ctf_str_atoms)
     return -ENOMEM;
 
   if (!fp->ctf_prov_strtab)
     fp->ctf_prov_strtab = ctf_dynhash_create (ctf_hash_integer,
 					      ctf_hash_eq_integer,
-					      NULL, NULL);
+					      NULL, NULL, fp);
   if (!fp->ctf_prov_strtab)
     goto oom_prov_strtab;
 
   fp->ctf_str_movable_refs = ctf_dynhash_create (ctf_hash_integer,
 						 ctf_hash_eq_integer,
-						 NULL, NULL);
+						 NULL, NULL, fp);
   if (!fp->ctf_str_movable_refs)
     goto oom_movable_refs;
 
@@ -559,7 +559,7 @@ ctf_str_add_external (ctf_dict_t *fp, const char *str, uint32_t offset)
   if (!fp->ctf_syn_ext_strtab)
     fp->ctf_syn_ext_strtab = ctf_dynhash_create (ctf_hash_integer,
 						 ctf_hash_eq_integer,
-						 NULL, NULL);
+						 NULL, NULL, fp);
   if (!fp->ctf_syn_ext_strtab)
     {
       ctf_set_errno (fp, ENOMEM);

@@ -114,20 +114,6 @@ ctf_create (int *errp)
 
   libctf_init_debug();
 
-  structs = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
-				NULL, NULL);
-  unions = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
-			       NULL, NULL);
-  enums = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
-			      NULL, NULL);
-  names = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
-			      NULL, NULL);
-  if (!structs || !unions || !enums || !names)
-    {
-      ctf_set_open_errno (errp, EAGAIN);
-      goto err;
-    }
-
   cts.cts_name = _CTF_SECTION;
   cts.cts_data = &hdr;
   cts.cts_size = sizeof (hdr);
@@ -135,6 +121,21 @@ ctf_create (int *errp)
 
   if ((fp = ctf_bufopen (&cts, NULL, NULL, errp)) == NULL)
     goto err;
+
+  structs = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
+				NULL, NULL, fp);
+  unions = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
+			       NULL, NULL, fp);
+  enums = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
+			      NULL, NULL, fp);
+  names = ctf_dynhash_create (ctf_hash_string, ctf_hash_eq_string,
+			      NULL, NULL, fp);
+  if (!structs || !unions || !enums || !names)
+    {
+      ctf_set_open_errno (errp, EAGAIN);
+      goto err;
+    }
+
 
   /* These hashes will have been initialized with a starting size of zero,
      which is surely wrong.  Use ones with slightly larger sizes.  */
@@ -1603,7 +1604,7 @@ ctf_add_type_mapping (ctf_dict_t *src_fp, ctf_id_t src_type,
       ctf_hash_eq_fun e = ctf_hash_eq_type_key;
 
       if ((dst_fp->ctf_link_type_mapping = ctf_dynhash_create (f, e, free,
-							       NULL)) == NULL)
+							       NULL, dst_fp)) == NULL)
 	return;
     }
 
@@ -2104,7 +2105,7 @@ ctf_add_type (ctf_dict_t *dst_fp, ctf_dict_t *src_fp, ctf_id_t src_type)
   if (!src_fp->ctf_add_processing)
     src_fp->ctf_add_processing = ctf_dynhash_create (ctf_hash_integer,
 						     ctf_hash_eq_integer,
-						     NULL, NULL);
+						     NULL, NULL, src_fp);
 
   /* We store the hash on the source, because it contains only source type IDs:
      but callers will invariably expect errors to appear on the dest.  */

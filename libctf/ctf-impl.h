@@ -37,6 +37,7 @@
 #include <ctype.h>
 #include <elf.h>
 #include <bfd.h>
+#include <pthread.h>
 #include "hashtab.h"
 #include "ctf-intl.h"
 
@@ -243,7 +244,7 @@ typedef struct ctf_str_atom_ref_movable
 {
   ctf_list_t caf_list;		/* List forward/back pointers.  */
   uint32_t *caf_ref;		/* A single ref to this string.  */
-  ctf_dynhash_t *caf_movable_refs; /* Backpointer to ctf_str_movable_refs for this dict. */  
+  ctf_dynhash_t *caf_movable_refs; /* Backpointer to ctf_str_movable_refs for this dict. */
 } ctf_str_atom_ref_movable_t;
 
 /* A single linker-provided symbol, during symbol addition, possibly before we
@@ -286,6 +287,9 @@ typedef struct ctf_type_id_key
    are linking together things within the scope of a single TU.
 
    Flushed at the end of every ctf_dedup run.  */
+
+/* The structure used to store arguments for ctf_dedup_populate_mappings.  */
+typedef struct ctf_mappings_args_stash ctf_mappings_args_stash_t;
 
 typedef struct ctf_dedup
 {
@@ -368,6 +372,15 @@ typedef struct ctf_dedup
   /* Points to the output counterpart of this input dictionary, at emission
      time.  */
   ctf_dict_t *cd_output;
+
+  /* Define a linked list for stashing args to ctf_dedup_populate_mappings.  */
+  ctf_mappings_args_stash_t *mappings_stash;
+
+  /* Locks used in order to multithread the hashing stage of ctf_dedup.  */
+  pthread_mutex_t ctf_populate_map_lock, ctf_hash_function_lock;
+
+  /* Holds any errors encountered during threaded hashing.  */
+  sig_atomic_t cd_abort;
 } ctf_dedup_t;
 
 /* The ctf_dict is the structure used to represent a CTF dictionary to library
@@ -511,6 +524,12 @@ struct ctf_dict
   ctf_dynset_t *ctf_dedup_atoms_alloc;
 
   ctf_dedup_t ctf_dedup;	  /* Deduplicator state.  */
+
+  /* Boolean to let us know if we need to operate in threadsafe mode.  */
+  int is_threadsafe;
+
+  /* Lock for errnos, warnings, general state.  */
+  pthread_mutex_t ctf_dict_state_lock;
 
   char *ctf_tmp_typeslice;	  /* Storage for slicing up type names.  */
   size_t ctf_tmp_typeslicelen;	  /* Size of the typeslice.  */
@@ -660,11 +679,12 @@ typedef int (*ctf_hash_sort_f) (const ctf_next_hkv_t *, const ctf_next_hkv_t *,
 				void *arg);
 
 extern ctf_dynhash_t *ctf_dynhash_create (ctf_hash_fun, ctf_hash_eq_fun,
-					  ctf_hash_free_fun, ctf_hash_free_fun);
+					  ctf_hash_free_fun, ctf_hash_free_fun, ctf_dict_t *);
 extern ctf_dynhash_t *ctf_dynhash_create_sized (unsigned long, ctf_hash_fun,
 						ctf_hash_eq_fun,
 						ctf_hash_free_fun,
-						ctf_hash_free_fun);
+						ctf_hash_free_fun,
+						ctf_dict_t *);
 
 extern int ctf_dynhash_insert (ctf_dynhash_t *, void *, void *);
 extern void ctf_dynhash_remove (ctf_dynhash_t *, const void *);
@@ -814,6 +834,13 @@ extern void ctf_err_warn_to_open (ctf_dict_t *);
 extern void ctf_assert_fail_internal (ctf_dict_t *, const char *,
 				      size_t, const char *);
 extern const char *ctf_link_input_name (ctf_dict_t *);
+
+/* Setup function called in order to enable and disable dictionary-specific
+   mutex locks before and after pthread_create and pthread_destroy
+   respectively. This function also sets a boolean in the dict to note if we
+   are operating in a multithreaded context.  */
+
+extern int ctf_threadsafe (ctf_dict_t *, int);
 
 extern ctf_link_sym_t *ctf_elf32_to_link_sym (ctf_dict_t *fp, ctf_link_sym_t *dst,
 					      const Elf32_Sym *src, uint32_t symidx);

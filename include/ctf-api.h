@@ -249,6 +249,7 @@ typedef struct ctf_snapshot_id
   _CTF_ITEM (ECTF_UNSTABLE, "Attempt to write unstable file format version: set I_KNOW_LIBCTF_IS_UNSTABLE in the environment.") \
   _CTF_ITEM (ECTF_HASPARENT, "Cannot ctf_import: dict already has a parent.") \
   _CTF_ITEM (ECTF_WRONGPARENT, "Cannot ctf_import: incorrect parent provided.") \
+  _CTF_ITEM (ECTF_HASHOWNER, "Attempt to insert/remove type in hash not owned by dict.") \
   _CTF_ITEM (ECTF_NOTSERIALIZED, "CTF dict must be serialized first.")
 
 #define	ECTF_BASE	1000	/* Base value for libctf errnos.  */
