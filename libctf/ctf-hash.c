@@ -51,9 +51,9 @@ typedef struct ctf_helem
 struct ctf_dynhash
 {
   struct htab *htab;
+  ctf_dict_t *owner;		/* Used for multithreading, can be NULL.  */
   ctf_hash_free_fun key_free;
   ctf_hash_free_fun value_free;
-  ctf_dict_t *owner; 	 /* Used for multithreading, can be NULL.  */
 };
 
 /* Threadsafety helper function.  */
@@ -62,6 +62,7 @@ make_func_threadsafe (ctf_dynhash_t *dynhash, int state)
 {
   ctf_dict_t *fp = dynhash->owner;
   ctf_dedup_t *d = &fp->ctf_dedup;
+
   if (!fp->is_threadsafe)
 	return;
 
@@ -644,12 +645,12 @@ ctf_dynhash_next_sorted (ctf_dynhash_t *h, ctf_next_t **it, void **key,
 void
 ctf_dynhash_destroy (ctf_dynhash_t *hp)
 {
-  make_func_threadsafe (hp, 1);
-
   if (hp != NULL)
-    htab_delete (hp->htab);
-
-  make_func_threadsafe (hp, 0);
+    {
+      make_func_threadsafe (hp, 1);
+      htab_delete (hp->htab);
+      make_func_threadsafe (hp, 0);
+    }
 
   free (hp);
 }
