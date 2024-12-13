@@ -277,9 +277,9 @@ typedef struct ctf_hash_args
 } ctf_hash_args_t;
 
 /* The structure used to store arguments for ctf_dedup_populate_mappings.  */
-struct ctf_mappings_args_stash
+typedef struct ctf_mappings_args_stash
 {
-  ctf_list_t *list;
+  ctf_list_t list;
   ctf_dict_t *fp;
   ctf_dict_t *input;
   ctf_dict_t **inputs;
@@ -288,7 +288,7 @@ struct ctf_mappings_args_stash
   void *id;
   const char *decorated_name;
   const char *hval;
-};
+} ctf_mappings_args_stash_t;
 
 /* Possible future optimizations are flagged with 'optimization opportunity'
    below.  */
@@ -1187,10 +1187,10 @@ ctf_dedup_count_name (ctf_dict_t *fp, const char *name, void *id);
 
 static int
 ctf_dedup_stash_mappings (ctf_dict_t *fp, ctf_dict_t *input _libctf_unused_,
-						  ctf_dict_t **inputs _libctf_unused_,
-						  int input_num _libctf_unused_,
-						  ctf_id_t type _libctf_unused_, void *id,
-						  const char *decorated_name, const char *hval)
+			  ctf_dict_t **inputs _libctf_unused_,
+			  int input_num _libctf_unused_,
+			  ctf_id_t type _libctf_unused_, void *id,
+			  const char *decorated_name, const char *hval)
 {
   ctf_dedup_t *d = &fp->ctf_dedup;
   ctf_mappings_args_stash_t *mas;
@@ -1201,10 +1201,10 @@ ctf_dedup_stash_mappings (ctf_dict_t *fp, ctf_dict_t *input _libctf_unused_,
   if (fp->is_threadsafe != 0)
 	pthread_mutex_lock (&(d->ctf_populate_map_lock));
 
-  *mas = (ctf_mappings_args_stash_t) { d->mappings_stash->list, fp,
-  									   input, inputs, input_num, type, id,
-									   decorated_name, hval };
-  ctf_list_append (d->mappings_stash->list, mas);
+  *mas = (ctf_mappings_args_stash_t) { {0}, fp, input, inputs,
+				       input_num, type, id,
+				       decorated_name, hval };
+  ctf_list_append (&d->mappings_stash, mas);
 
   if (fp->is_threadsafe != 0)
 	pthread_mutex_unlock (&(d->ctf_populate_map_lock));
@@ -2099,18 +2099,18 @@ ctf_dedup (ctf_dict_t *output, ctf_dict_t **inputs, uint32_t ninputs,
   ctf_threadsafe (output, 0);
 
   /* Step through mappings_stash and pass each node as an arg to
-	 ctf_dedup_populate_mappings.  */
-  ctf_mappings_args_stash_t *tmp = output->ctf_dedup.mappings_stash;
-  ctf_mappings_args_stash_t *hold = tmp;
-  while (ctf_list_prev (tmp) != NULL)
-	{
-	  ctf_dedup_populate_mappings (tmp->fp, tmp->input, tmp->inputs,
-								   tmp->input_num, tmp->type, tmp->id,
-								   tmp->decorated_name, tmp->hval);
-	  tmp = (ctf_mappings_args_stash_t *) ctf_list_prev (tmp);
-	  free (hold);
-	  hold = tmp;
-	}
+     ctf_dedup_populate_mappings.  */
+
+  ctf_mappings_args_stash_t *tmp;
+
+  while ((tmp = ctf_list_prev (&output->ctf_dedup.mappings_stash)) != NULL)
+    {
+      ctf_dedup_populate_mappings (tmp->fp, tmp->input, tmp->inputs,
+				   tmp->input_num, tmp->type, tmp->id,
+				   tmp->decorated_name, tmp->hval);
+      ctf_list_delete (&output->ctf_dedup.mappings_stash, tmp);
+      free (tmp);
+    }
 
   /* Go through the cd_name_counts name->hash->count mapping for all CTF
      namespaces: any name with many hashes associated with it at this stage is

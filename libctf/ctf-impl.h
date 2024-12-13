@@ -288,9 +288,6 @@ typedef struct ctf_type_id_key
 
    Flushed at the end of every ctf_dedup run.  */
 
-/* The structure used to store arguments for ctf_dedup_populate_mappings.  */
-typedef struct ctf_mappings_args_stash ctf_mappings_args_stash_t;
-
 typedef struct ctf_dedup
 {
   /* The CTF linker flags in force for this dedup run.  */
@@ -373,8 +370,8 @@ typedef struct ctf_dedup
      time.  */
   ctf_dict_t *cd_output;
 
-  /* Define a linked list for stashing args to ctf_dedup_populate_mappings.  */
-  ctf_mappings_args_stash_t *mappings_stash;
+  /* A list of stashed args to ctf_dedup_populate_mappings.  */
+  ctf_list_t mappings_stash;
 
   /* Locks used in order to multithread the hashing stage of ctf_dedup.  */
   pthread_mutex_t ctf_populate_map_lock, ctf_hash_function_lock;
