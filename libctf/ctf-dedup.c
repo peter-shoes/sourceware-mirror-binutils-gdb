@@ -1357,27 +1357,27 @@ ctf_dedup_thread_worker (void *arg)
   int i;
 
   for (i = args->inputs_start; i < (args->inputs_start + args->inputs_length); i++)
+    {
+      ctf_id_t id;
+
+      while ((id = ctf_type_next (args->inputs[i], &it, NULL, 1))
+	     != CTF_ERR)
 	{
-	  ctf_id_t id;
-
-	  while ((id = ctf_type_next (args->inputs[i], &it, NULL, 1))
-			!= CTF_ERR)
-		{
-		  if (ctf_dedup_hash_type (args->output, args->inputs[i],
-								  args->inputs, i, id, 0, 0,
-								  ctf_dedup_stash_mappings)
-			  == NULL)
-			goto err; /* errno is set for us.  */
-		}
-
-	  if (ctf_errno (args->inputs[i]) != ECTF_NEXT_END)
-		{
-		  ctf_set_errno (args->output, ctf_errno (args->inputs[i]));
-		  ctf_err_warn (args->output, 0, 0,
-						_ ("iteration failure computing type hashes"));
-		  goto err;
-		}
+	  if (ctf_dedup_hash_type (args->output, args->inputs[i],
+				   args->inputs, i, id, 0, 0,
+				   ctf_dedup_stash_mappings)
+	      == NULL)
+	    goto err; /* errno is set for us.  */
 	}
+
+      if (ctf_errno (args->inputs[i]) != ECTF_NEXT_END)
+	{
+	  ctf_set_errno (args->output, ctf_errno (args->inputs[i]));
+	  ctf_err_warn (args->output, 0, 0,
+			_ ("iteration failure computing type hashes"));
+	  goto err;
+	}
+    }
   return NULL;
 err:
   args->output->ctf_dedup.cd_abort = ctf_errno (args->inputs[i]);
@@ -2073,29 +2073,29 @@ ctf_dedup (ctf_dict_t *output, ctf_dict_t **inputs, uint32_t ninputs,
      for.  */
 
   ctf_hash_args_t *thread_args = calloc (nthreads, sizeof (ctf_hash_args_t));
-  pthread_t *threads = calloc ( nthreads, sizeof (pthread_t));
+  pthread_t *threads = calloc (nthreads, sizeof (pthread_t));
 
   nmod = ninputs % nthreads;
   ndiv = (ninputs - nmod) / nthreads;
   for (i = 0; i < nmod; i++)
-	{
-	  thread_args[i] = (ctf_hash_args_t) { output, inputs, (i * (ndiv + 1)), (ndiv + 1) };
-	  uthreads++;
-	}
+    {
+      thread_args[i] = (ctf_hash_args_t) { output, inputs, (i * (ndiv + 1)), (ndiv + 1) };
+      uthreads++;
+    }
   for (i = (nmod * (ndiv + 1)); i < nthreads; i++)
-	{
-	  thread_args[i] = (ctf_hash_args_t){ output, inputs, (i * ndiv), ndiv };
-	  uthreads++;
-	}
+    {
+      thread_args[i] = (ctf_hash_args_t){ output, inputs, (i * ndiv), ndiv };
+      uthreads++;
+    }
   ctf_threadsafe (output, 1);
   for (i = 0; i < uthreads; i++)
-	pthread_create(&threads[i], NULL, ctf_dedup_thread_worker, &thread_args[i]);
+    pthread_create (&threads[i], NULL, ctf_dedup_thread_worker, &thread_args[i]);
   for (i = 0; i < uthreads; i++)
-	{
-	  pthread_join(threads[i], NULL);
-	  if (output->ctf_dedup.cd_abort == -1)
-		goto err;
-	}
+    {
+      pthread_join (threads[i], NULL);
+      if (output->ctf_dedup.cd_abort == -1)
+	goto err;
+    }
   ctf_threadsafe (output, 0);
 
   /* Step through mappings_stash and pass each node as an arg to
