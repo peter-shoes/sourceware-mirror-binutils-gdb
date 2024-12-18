@@ -64,12 +64,12 @@ make_func_threadsafe (ctf_dynhash_t *dynhash, int state)
   ctf_dedup_t *d = &fp->ctf_dedup;
 
   if (!fp->is_threadsafe)
-	return;
+    return;
 
   if (state)
-	pthread_mutex_lock (&d->ctf_hash_function_lock);
+    pthread_mutex_lock (&d->ctf_hash_function_lock);
   else
-	pthread_mutex_unlock (&d->ctf_hash_function_lock);
+    pthread_mutex_unlock (&d->ctf_hash_function_lock);
 }
 
 /* Hash and eq functions for the dynhash and hash. */
