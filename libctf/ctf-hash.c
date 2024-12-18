@@ -57,11 +57,15 @@ struct ctf_dynhash
 };
 
 /* Threadsafety helper function.  */
+
 static void
 make_func_threadsafe (ctf_dynhash_t *dynhash, int state)
 {
   ctf_dict_t *fp = dynhash->owner;
   ctf_dedup_t *d = &fp->ctf_dedup;
+
+  if (!fp)
+    return;
 
   if (!fp->is_threadsafe)
     return;
