@@ -1229,6 +1229,7 @@ ctf_dedup_populate_mappings (ctf_dict_t *fp, ctf_dict_t *input _libctf_unused_,
 {
   ctf_dedup_t *d = &fp->ctf_dedup;
   ctf_dynset_t *type_ids;
+  void *first_gid;
 
 #ifdef ENABLE_LIBCTF_HASH_DEBUGGING
   ctf_dprintf ("Hash %s, %s, into output mapping for %i/%lx @ %s\n",
@@ -1251,17 +1252,11 @@ ctf_dedup_populate_mappings (ctf_dict_t *fp, ctf_dict_t *input _libctf_unused_,
       return ctf_set_errno (fp, errno);
 #endif
 
-  /* Record the type in the output mapping: if this is the first time this type
-     has been seen, also record it in the cd_output_first_gid.  Because we
-     traverse types in TU order and we do not merge types after the hashing
-     phase, this will be the lowest TU this type ever appears in.  */
+  /* Record the type in the output mapping.  */
 
   if ((type_ids = ctf_dynhash_lookup (d->cd_output_mapping,
 				      hval)) == NULL)
     {
-      if (ctf_dynhash_cinsert (d->cd_output_first_gid, hval, id) < 0)
-	return ctf_set_errno (fp, errno);
-
       if ((type_ids = ctf_dynset_create (htab_hash_pointer,
 					 htab_eq_pointer,
 					 NULL)) == NULL)
@@ -1273,21 +1268,26 @@ ctf_dedup_populate_mappings (ctf_dict_t *fp, ctf_dict_t *input _libctf_unused_,
 	  return ctf_set_errno (fp, errno);
 	}
     }
+
+  /* If this is a lower input than any this type has ever been seen in,
+     record it in cd_output_first_gid: this is later used to sort the
+     output into a reproducibly consistent order (see
+     sort_output_mapping).  */
+
+  first_gid = ctf_dynhash_lookup (d->cd_output_first_gid, hval);
+  if (first_gid == NULL
+      || CTF_DEDUP_GID_TO_INPUT (first_gid) > input_num)
+    if (ctf_dynhash_cinsert (d->cd_output_first_gid, hval, id) < 0)
+      return ctf_set_errno (fp, errno);
+
 #ifdef ENABLE_LIBCTF_HASH_DEBUGGING
     {
-      /* Verify that all types with this hash are of the same kind, and that the
-	 first TU a type was seen in never falls.  */
+      /* Verify that all types with this hash are of the same kind.  */
 
       int err;
       const void *one_id;
       ctf_next_t *i = NULL;
       int orig_kind = ctf_type_kind_unsliced (input, type);
-      int orig_first_tu;
-
-      orig_first_tu = CTF_DEDUP_GID_TO_INPUT
-	(ctf_dynhash_lookup (d->cd_output_first_gid, hval));
-      if (!ctf_assert (fp, orig_first_tu <= CTF_DEDUP_GID_TO_INPUT (id)))
-	return -1;
 
       while ((err = ctf_dynset_cnext (type_ids, &i, &one_id)) == 0)
 	{
