@@ -1102,6 +1102,8 @@ init_static_types_names_internal (ctf_dict_t *fp, ctf_header_t *cth,
 	case CTF_K_VOLATILE:
 	case CTF_K_CONST:
 	case CTF_K_RESTRICT:
+	case CTF_K_TYPE_TAG:
+	case CTF_K_DECL_TAG:
 	  if (!isroot)
 	    break;
 
@@ -1112,14 +1114,6 @@ init_static_types_names_internal (ctf_dict_t *fp, ctf_header_t *cth,
 	    return err * -1;
 	  break;
 	
-	case CTF_K_TYPE_TAG:
-	case CTF_K_DECL_TAG:
-	  err = ctf_dynhash_insert_type (fp, fp->ctf_names,
-					 LCTF_INDEX_TO_TYPE (fp, id, child),
-					 tp->ctt_name);
-	  if (err != 0)
-	    return err;
-	  break;
 	default:
 	  ctf_err_warn (fp, 0, ECTF_CORRUPT,
 			_("init_static_types(): unhandled CTF kind: %x"), kind);
