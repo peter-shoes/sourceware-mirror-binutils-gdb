@@ -509,6 +509,8 @@ new_symbol (struct ctf_context *ccp, struct type *type, ctf_id_t tid)
 	    break;
 	  case CTF_K_VOLATILE:
 	  case CTF_K_RESTRICT:
+	  case CTF_K_TYPE_TAG:
+	  case CTF_K_DECL_TAG:
 	    break;
 	  case CTF_K_SLICE:
 	  case CTF_K_ARRAY:
@@ -1146,6 +1148,8 @@ ctf_add_var_cb (const char *name, ctf_id_t id, void *arg)
       case CTF_K_FLOAT:
       case CTF_K_VOLATILE:
       case CTF_K_RESTRICT:
+      case CTF_K_TYPE_TAG:
+      case CTF_K_DECL_TAG:
       case CTF_K_TYPEDEF:
       case CTF_K_CONST:
       case CTF_K_POINTER:
@@ -1491,6 +1495,8 @@ ctf_psymtab_type_cb (ctf_id_t tid, void *arg)
       case CTF_K_POINTER:
       case CTF_K_VOLATILE:
       case CTF_K_RESTRICT:
+      case CTF_K_TYPE_TAG:
+      case CTF_K_DECL_TAG:
 	domain = VAR_DOMAIN;
 	aclass = LOC_TYPEDEF;
 	break;

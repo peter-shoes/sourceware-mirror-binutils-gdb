@@ -1,0 +1,13 @@
+# lookup: lookup-tag.c
+# source: lookup-tag-ctf.c
+base_int: int
+e_dt_inst: btf_decl_tag \("dtag"\) enum e_dt -> enum e_dt
+e_tt_inst: btf_type_tag \("ttag"\) enum e_tt -> enum e_tt
+f_dt: btf_decl_tag \("dtag"\) float -> float
+f_tt: btf_type_tag \("ttag"\) float -> float
+i_dt: btf_decl_tag \("dtag"\) int -> int
+i_tt: btf_type_tag \("ttag"\) int -> int
+s_dt_inst: btf_decl_tag \("dtag"\) struct s_dt -> struct s_dt
+s_tt_inst: s_tt_t -> btf_type_tag \("ttag"\) struct s_tt -> struct s_tt
+u_dt_inst: btf_decl_tag \("dtag"\) union u_dt -> union u_dt
+u_tt_inst: btf_type_tag \("ttag"\) union u_tt -> union u_tt

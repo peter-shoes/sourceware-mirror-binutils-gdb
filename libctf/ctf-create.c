@@ -776,6 +776,30 @@ ctf_add_array (ctf_dict_t *fp, uint32_t flag, const ctf_arinfo_t *arp)
   return type;
 }
 
+/*  Add a tag. This call can create either CTF_K_DECL_TAG or CTF_K_TYPE_TAG.
+    Note that souid is the type id of the type the tag is applied to. */
+ctf_id_t
+ctf_add_tag (ctf_dict_t *fp, ctf_id_t id, const char *tag, int is_decl)
+{
+  ctf_dtdef_t *dtd;
+  ctf_id_t type = 0;
+  int kind = is_decl ? CTF_K_DECL_TAG : CTF_K_TYPE_TAG;
+
+  if (is_decl && (ctf_type_kind(fp, id) != CTF_K_TYPEDEF))
+    return (ctf_set_typed_errno (fp, ECTF_BADID));
+
+  if (tag == NULL || tag[0] == '\0')
+    return (ctf_set_typed_errno (fp, ECTF_NONAME));
+
+  if ((type = ctf_add_generic (fp, CTF_ADD_NONROOT, tag, kind, 0, &dtd)) == CTF_ERR)
+    return CTF_ERR;		/* errno is set for us.  */
+
+  dtd->dtd_data.ctt_info = CTF_TYPE_INFO (kind, CTF_ADD_NONROOT, 0);
+  dtd->dtd_data.ctt_type = (uint32_t) id;
+  
+  return type;
+}
+
 int
 ctf_set_array (ctf_dict_t *fp, ctf_id_t type, const ctf_arinfo_t *arp)
 {
@@ -1479,7 +1503,7 @@ ctf_add_variable (ctf_dict_t *fp, const char *name, ctf_id_t ref)
 
   if (ctf_errno (fp) != ECTF_NOTYPEDAT)
     return -1;				/* errno is set for us.  */
-
+  
   return ctf_add_variable_forced (fp, name, ref);
 }
 
@@ -1963,6 +1987,8 @@ ctf_add_type_internal (ctf_dict_t *dst_fp, ctf_dict_t *src_fp, ctf_id_t src_type
     case CTF_K_VOLATILE:
     case CTF_K_CONST:
     case CTF_K_RESTRICT:
+    case CTF_K_TYPE_TAG:
+    case CTF_K_DECL_TAG:
       src_type = ctf_type_reference (src_fp, src_type);
       src_type = ctf_add_type_internal (dst_fp, src_fp, src_type,
 					proc_tracking_fp);

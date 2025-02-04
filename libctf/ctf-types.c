@@ -669,6 +669,8 @@ ctf_type_resolve (ctf_dict_t *fp, ctf_id_t type)
 	case CTF_K_VOLATILE:
 	case CTF_K_CONST:
 	case CTF_K_RESTRICT:
+	case CTF_K_TYPE_TAG:
+	case CTF_K_DECL_TAG:
 	  if (tp->ctt_type == type || tp->ctt_type == otype
 	      || tp->ctt_type == prev)
 	    {
@@ -919,6 +921,12 @@ ctf_type_aname (ctf_dict_t *fp, ctf_id_t type)
 	      break;
 	    case CTF_K_RESTRICT:
 	      ctf_decl_sprintf (&cd, "restrict");
+	      break;
+	    case CTF_K_TYPE_TAG:
+	      ctf_decl_sprintf (&cd, "btf_type_tag (\"%s\")", name);
+	      break;
+	    case CTF_K_DECL_TAG:
+	      ctf_decl_sprintf (&cd, "btf_decl_tag (\"%s\")", name);
 	      break;
 	    case CTF_K_UNKNOWN:
 	      if (name[0] == '\0')
@@ -1229,6 +1237,8 @@ ctf_type_reference (ctf_dict_t *fp, ctf_id_t type)
     case CTF_K_VOLATILE:
     case CTF_K_CONST:
     case CTF_K_RESTRICT:
+    case CTF_K_TYPE_TAG:
+    case CTF_K_DECL_TAG:
       return tp->ctt_type;
       /* Slices store their type in an unusual place.  */
     case CTF_K_SLICE:

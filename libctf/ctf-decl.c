@@ -125,6 +125,8 @@ ctf_decl_push (ctf_decl_t *cd, ctf_dict_t *fp, ctf_id_t type)
     case CTF_K_VOLATILE:
     case CTF_K_CONST:
     case CTF_K_RESTRICT:
+    case CTF_K_TYPE_TAG:
+    case CTF_K_DECL_TAG:
       ctf_decl_push (cd, fp, tp->ctt_type);
       prec = cd->cd_qualp;
       is_qual++;

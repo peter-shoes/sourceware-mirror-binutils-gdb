@@ -150,6 +150,8 @@ get_vbytes_common (ctf_dict_t *fp, unsigned short kind,
       return (sizeof (ctf_slice_t));
     case CTF_K_ENUM:
       return (sizeof (ctf_enum_t) * vlen);
+    case CTF_K_DECL_TAG:
+      return (sizeof (uint32_t));
     case CTF_K_FORWARD:
     case CTF_K_UNKNOWN:
     case CTF_K_POINTER:
@@ -157,6 +159,7 @@ get_vbytes_common (ctf_dict_t *fp, unsigned short kind,
     case CTF_K_VOLATILE:
     case CTF_K_CONST:
     case CTF_K_RESTRICT:
+    case CTF_K_TYPE_TAG:
       return 0;
     default:
       ctf_set_errno (fp, ECTF_CORRUPT);
@@ -557,6 +560,8 @@ upgrade_types_v1 (ctf_dict_t *fp, ctf_header_t *cth)
 	case CTF_K_VOLATILE:
 	case CTF_K_CONST:
 	case CTF_K_RESTRICT:
+	case CTF_K_TYPE_TAG:
+	case CTF_K_DECL_TAG:
 	  t2p->ctt_type = tp->ctt_type;
 	  break;
 	case CTF_K_INTEGER:
@@ -1106,6 +1111,15 @@ init_static_types_names_internal (ctf_dict_t *fp, ctf_header_t *cth,
 	  if (err != 0)
 	    return err * -1;
 	  break;
+	
+	case CTF_K_TYPE_TAG:
+	case CTF_K_DECL_TAG:
+	  err = ctf_dynhash_insert_type (fp, fp->ctf_names,
+					 LCTF_INDEX_TO_TYPE (fp, id, child),
+					 tp->ctt_name);
+	  if (err != 0)
+	    return err;
+	  break;
 	default:
 	  ctf_err_warn (fp, 0, ECTF_CORRUPT,
 			_("init_static_types(): unhandled CTF kind: %x"), kind);
@@ -1293,10 +1307,12 @@ flip_types (ctf_dict_t *fp, void *start, size_t len, int to_foreign)
 	case CTF_K_VOLATILE:
 	case CTF_K_CONST:
 	case CTF_K_RESTRICT:
+	case CTF_K_TYPE_TAG:
 	  /* These types have no vlen data to swap.  */
 	  assert (vbytes == 0);
 	  break;
 
+	case CTF_K_DECL_TAG:
 	case CTF_K_INTEGER:
 	case CTF_K_FLOAT:
 	  {
