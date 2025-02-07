@@ -26,6 +26,8 @@
 #include <elf.h>
 #include "elf-bfd.h"
 
+#include <ctf-ref.h>
+
 /* Symtypetab sections.  */
 
 /* Symtypetab emission flags.  */
@@ -898,7 +900,6 @@ ctf_emit_type_sect (ctf_dict_t *fp, unsigned char **tptr)
 		const char *name = ctf_strraw (fp, dtd_vlen[i].cte_name);
 
 		ctf_str_add_ref (fp, name, &t_vlen[i].cte_name);
-		ctf_str_add_ref (fp, name, &dtd_vlen[i].cte_name);
 	      }
 	    t += sizeof (struct ctf_enum) * vlen;
 
