@@ -368,7 +368,8 @@ ctf_str_add_ref_internal (ctf_dict_t *fp, const char *str,
 
   /* New atom.  Prohibited if this is a parent dict with children and a
      non-empty existing strtab, and also if this is provisional and there is no
-     room left in the strtab offset space to add strings.  */
+     room left in the strtab offset space to add strings.  TODO: lift this
+     restriction in future.  */
 
   if (fp->ctf_str[CTF_STRTAB_0].cts_len != 0
       && fp->ctf_max_children != 0)
@@ -474,6 +475,7 @@ ctf_str_add_flagged (ctf_dict_t *fp, const char *str, uint32_t *ref,
     str = "";
 
   atom = ctf_str_add_ref_internal (fp, str, flags, ref);
+  /* XXX handle failure better */
   if (!atom)
     return 0;
 
