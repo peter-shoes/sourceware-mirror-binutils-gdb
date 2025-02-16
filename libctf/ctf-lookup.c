@@ -59,7 +59,7 @@ refresh_pptrtab (ctf_dict_t *fp, ctf_dict_t *pfp)
 
       if (ctf_type_isparent (fp, reffed_type))
 	{
-	  uint32_t idx = ctf_type_to_index (fp, reffed_type);
+	  uint32_t idx = ctf_type_to_index (pfp, reffed_type);
 
 	  /* Guard against references to invalid types.  No need to consider
 	     the CTF dict corrupt in this case: this pointer just can't be a
@@ -176,13 +176,16 @@ ctf_lookup_by_name_internal (ctf_dict_t *fp, ctf_dict_t *child,
 	  int in_child = 0;
 
 	  ntype = CTF_ERR;
-	  if (child && idx < child->ctf_pptrtab_len)
+	  if (child)
 	    {
-	      ntype = child->ctf_pptrtab[idx];
-	      if (ntype)
-		in_child = 1;
-	      else
-		ntype = CTF_ERR;
+	      if (child && idx < child->ctf_pptrtab_len)
+		{
+		  ntype = child->ctf_pptrtab[idx];
+		  if (ntype)
+		    in_child = 1;
+		  else
+		    ntype = CTF_ERR;
+		}
 	    }
 
 	  if (ntype == CTF_ERR)
@@ -203,16 +206,22 @@ ctf_lookup_by_name_internal (ctf_dict_t *fp, ctf_dict_t *child,
 	      if (ntype == CTF_ERR)
 		goto notype;
 
-	      idx = ctf_type_to_index (fp, ntype);
+	      if (ctf_type_isparent (fp, type))
+		idx = ctf_type_to_index (fp, ntype);
+	      else
+		idx = ctf_type_to_index (child, ntype);
 
-	      ntype = CTF_ERR;
-	      if (child && idx < child->ctf_pptrtab_len)
+	      if (child)
 		{
-		  ntype = child->ctf_pptrtab[idx];
-		  if (ntype)
-		    in_child = 1;
-		  else
-		    ntype = CTF_ERR;
+		  ntype = CTF_ERR;
+		  if (child && idx < child->ctf_pptrtab_len)
+		    {
+		      ntype = child->ctf_pptrtab[idx];
+		      if (ntype)
+			in_child = 1;
+		      else
+			ntype = CTF_ERR;
+		    }
 		}
 
 	      if (ntype == CTF_ERR)
