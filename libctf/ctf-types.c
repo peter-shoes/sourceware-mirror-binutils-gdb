@@ -1219,15 +1219,6 @@ ctf_type_aname (ctf_dict_t *fp, ctf_id_t type)
 	    case CTF_K_RESTRICT:
 	      ctf_decl_sprintf (&cd, "restrict");
 	      break;
-	    case CTF_K_TYPE_TAG:
-	      ctf_decl_sprintf (&cd, "btf_type_tag (\"%s\")", name);
-	      break;
-	    case CTF_K_DECL_TAG:
-	      ctf_decl_sprintf (&cd, "btf_decl_tag (\"%s\")", name);
-	      break;
-	    case CTF_K_DATASEC:
-	      ctf_decl_sprintf (&cd, "DATASEC (\"%s\")", name);
-	      break;
 
 	    case CTF_K_UNKNOWN:
 	      if (name[0] == '\0')
@@ -1717,13 +1708,13 @@ ctf_decl_tag (ctf_dict_t *fp, ctf_id_t decl_tag, int64_t *component_idx)
   unsigned char *vlen;
   ctf_decl_tag_t *cdt;
 
-  if ((tp = ctf_lookup_by_id (&fp, type, &suffix)) == NULL)
+  if ((tp = ctf_lookup_by_id (&fp, decl_tag, &suffix)) == NULL)
     return CTF_ERR;		/* errno is set for us.  */
 
   if (LCTF_KIND (fp, tp) != CTF_DECL_TAG)
     return (ctf_set_typed_errno (ofp, ECTF_NOTDECLTAG));
 
-  vlen = ctf_vlen (fp, type, tp, NULL);
+  vlen = ctf_vlen (fp, decl_tag, tp, NULL);
   cdt = (ctf_decl_tag_t *) vlen;
 
   *component_idx = cdt->cdt_component_idx;

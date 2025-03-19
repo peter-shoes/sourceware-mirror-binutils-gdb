@@ -115,7 +115,6 @@ ctf_dump_format_type (ctf_dict_t *fp, ctf_id_t id, int flag)
       buf = ctf_type_aname (fp, id);
       if (!buf)
 	{
-		printf("kind is: %u\n", ctf_type_kind(fp, id));
 	  if (id == 0 || ctf_errno (fp) == ECTF_NONREPRESENTABLE)
 	    {
 	      ctf_set_errno (fp, ECTF_NONREPRESENTABLE);
@@ -310,7 +309,7 @@ ctf_dump_header_sectlenfield (ctf_dict_t *fp, ctf_dump_state_t *state,
 			   const char *sect, uint32_t off, uint32_t len)
 {
   char *str;
-  if (nextoff - off)
+  if (len - off)
     {
       if (asprintf (&str, "%s:\t0x%lx -- 0x%lx (0x%lx bytes)\n", sect,
 		    (unsigned long) off, (unsigned long) (off + len),
@@ -331,7 +330,7 @@ ctf_dump_v3_header (ctf_dict_t *fp, ctf_dump_state_t *state)
 {
   char *str;
   char *flagstr = NULL;
-  const ctf_v3_header_t *hp = fp->ctf_header_v3;
+  const ctf_header_v3_t *hp = fp->ctf_v3_header;
   const char *vertab[] =
     {
      NULL, "CTF_VERSION_1",
@@ -342,7 +341,7 @@ ctf_dump_v3_header (ctf_dict_t *fp, ctf_dump_state_t *state)
     };
   const char *verstr = NULL;
 
-  if (asprintf (&str, "Magic number: 0x%x\n", hp->cth_magic) < 0)
+  if (asprintf (&str, "Magic number: 0x%lx\n", hp->cth_magic) < 0)
       goto err;
   ctf_dump_append (state, str);
 
@@ -352,7 +351,7 @@ ctf_dump_v3_header (ctf_dict_t *fp, ctf_dump_state_t *state)
   if (verstr == NULL)
     verstr = "(not a valid version)";
 
-  if (asprintf (&str, "Version: %i (%s)\n", hp->cth_version,
+  if (asprintf (&str, "Version: %li (%s)\n", hp->cth_version,
 		verstr) < 0)
     goto err;
   ctf_dump_append (state, str);
@@ -385,7 +384,7 @@ ctf_dump_v3_header (ctf_dict_t *fp, ctf_dump_state_t *state)
 		    ? "CTF_F_DYNSTR" : "") < 0)
 	goto err;
 
-      if (asprintf (&str, "Flags: 0x%x (%s)", hp->cth_flags, flagstr) < 0)
+      if (asprintf (&str, "Flags: 0x%lx (%s)", hp->cth_flags, flagstr) < 0)
 	goto err;
       free (flagstr);
       ctf_dump_append (state, str);
@@ -462,7 +461,7 @@ ctf_dump_header (ctf_dict_t *fp, ctf_dump_state_t *state)
       return 0;
     }
 
-  if (asprintf (&str, "Magic number: 0x%x\n", hp->cth_magic) < 0)
+  if (asprintf (&str, "Magic number: 0x%lx\n", hp->cth_magic) < 0)
       goto err;
   ctf_dump_append (state, str);
 
@@ -471,7 +470,7 @@ ctf_dump_header (ctf_dict_t *fp, ctf_dump_state_t *state)
   else
     verstr = vertab[hp->cth_version - CTF_VERSION_4];
 
-  if (asprintf (&str, "Version: %i (%s)\n", hp->cth_version,
+  if (asprintf (&str, "Version: %li (%s)\n", hp->cth_version,
 		verstr) < 0)
     goto err;
   ctf_dump_append (state, str);
@@ -486,7 +485,7 @@ ctf_dump_header (ctf_dict_t *fp, ctf_dump_state_t *state)
 
   if (fp->ctf_openflags > 0)
     {
-      if (asprintf (&flagstr, "%s%s%s%s%s%s%s",
+      if (asprintf (&flagstr, "%s%s%s%s",
 		    fp->ctf_openflags & CTF_F_COMPRESS
 		    ? "CTF_F_COMPRESS": "",
 		    (fp->ctf_openflags & CTF_F_COMPRESS)
@@ -541,8 +540,8 @@ ctf_dump_header (ctf_dict_t *fp, ctf_dump_state_t *state)
 				    hp->btf.bth_type_off, hp->btf.bth_type_len) < 0)
     goto err;
 
-  if (ctf_dump_header_sectlenfield (fp, state, "String section", hp->btf.bth_stroff,
-				    hp->btf.bth_stroff + hp->btf.bth_strlen + 1) < 0)
+  if (ctf_dump_header_sectlenfield (fp, state, "String section", hp->btf.bth_str_off,
+				    hp->btf.bth_str_off + hp->btf.bth_str_len + 1) < 0)
     goto err;
 
   return 0;
@@ -603,14 +602,17 @@ ctf_dump_objts (ctf_dict_t *fp, ctf_dump_state_t *state, int functions)
 
 /* Dump a single variable into the cds_items.  */
 static int
-ctf_dump_var (ctf_dic_t *fp _libctf_unused_, const char *name, ctf_id_t type,
-	      void *arg)
+ctf_dump_var (ctf_dict_t *fp, ctf_id_t type,
+	      unsigned long offset _libctf_unused_,
+	      size_t size _libctf_unused_, void *arg)
 {
   char *str;
   char *typestr;
   ctf_dump_state_t *state = arg;
 
-  if (asprintf (&str, "%s -> ", name) < 0)
+  /* Check for a decl tag.  */
+  
+  if (asprintf (&str, "  %s -> ", name) < 0)
     return (ctf_set_errno (state->cds_fp, errno));
 
   if ((typestr = ctf_dump_format_type (state->cds_fp, type,
@@ -625,6 +627,33 @@ ctf_dump_var (ctf_dic_t *fp _libctf_unused_, const char *name, ctf_id_t type,
 
   ctf_dump_append (state, str);
   return 0;
+}
+
+/* Dump all DATASECs with associated vars.  */
+static int
+ctf_dump_datasecs (ctf_dict_t *fp, ctf_dump_state_t *state)
+{
+  ctf_dump_state_t *state = arg;
+  char *str;
+  ctf_id_t type;
+  ctf_next_t *next = NULL;
+  while ((type = ctf_type_kind_next(fp, &next, CTF_K_DATASEC)) != NULL)
+    {
+      /* Dump DATASEC name.  */
+      if (asprintf (&str, "%s:", ctf_type_aname (fp, type)) < 0)
+        return (ctf_set_errno (state->cds_fp, errno));
+      ctf_dump_append (state, str);
+    
+      /* Dump all variables in the datasec.  */
+      if (ctf_datasec_var_iter (fp, type, ctf_dump_var, state) < 0)
+        goto err;
+    }
+
+  return 0;
+  err:
+  free(str);
+  free(next);
+    return -1;
 }
 
 /* Dump a single struct/union member into the string in the membstate.  */
@@ -860,7 +889,7 @@ ctf_dump (ctf_dict_t *fp, ctf_dump_state_t **statep, ctf_sect_names_t sect,
 	    goto end;			/* errno is set for us.  */
 	  break;
 	case CTF_SECT_VAR:
-	  if (ctf_variable_iter (fp, ctf_dump_var, state) < 0)
+	  if (ctf_dump_datasecs (fp, state) < 0)
 	    goto end;			/* errno is set for us.  */
 	  break;
 	case CTF_SECT_TYPE:
