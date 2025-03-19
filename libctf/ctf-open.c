@@ -354,7 +354,7 @@ get_vbytes_v4 (ctf_dict_t *fp, const ctf_type_t *tp,
     case CTF_K_VOLATILE:
     case CTF_K_CONST:
     case CTF_K_RESTRICT:
-    case CTF_K_FUNC:
+    case CTF_K_FUNCTION:
     case CTF_K_BTF_FLOAT:
       return 0;
     /* These should have been resolved away by LCTF_KIND.

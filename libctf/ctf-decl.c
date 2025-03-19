@@ -82,7 +82,7 @@ ctf_decl_push (ctf_decl_t *cd, ctf_dict_t *fp, ctf_id_t type)
   const ctf_type_t *tp;
   ctf_arinfo_t ar;
 
-  if ((tp = ctf_lookup_by_id (&fp, type)) == NULL)
+  if ((tp = ctf_lookup_by_id (&fp, type, NULL)) == NULL)
     {
       cd->cd_err = fp->ctf_errno;
       return;
@@ -104,11 +104,6 @@ ctf_decl_push (ctf_decl_t *cd, ctf_dict_t *fp, ctf_id_t type)
 	  return;
 	}
       prec = CTF_PREC_BASE;
-      break;
-
-    case CTF_K_FUNC:
-      ctf_decl_push (cd, fp, tp->ctt_type);
-      prec = CTF_PREC_FUNCTION;
       break;
 
     case CTF_K_FUNCTION:

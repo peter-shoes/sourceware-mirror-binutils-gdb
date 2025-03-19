@@ -1633,7 +1633,7 @@ ctf_type_kind_forwarded (ctf_dict_t *fp, ctf_id_t type)
    known).  */
 
 int
-ctf_type_conflicting (ctf_dict_t *, ctf_id_t, const **cuname)
+ctf_type_conflicting (ctf_dict_t *, ctf_id_t, const char **cuname)
 {
   ctf_dict_t *ofp = fp;
   const ctf_type_t *tp;
@@ -1677,7 +1677,7 @@ ctf_type_reference (ctf_dict_t *fp, ctf_id_t type)
     case CTF_K_VOLATILE:
     case CTF_K_CONST:
     case CTF_K_RESTRICT:
-    case CTF_K_FUNC:
+    case CTF_K_FUNCTION:
     case CTF_K_TYPE_TAG:
     case CTF_K_DECL_TAG:
     case CTF_K_FUNC_LINKAGE:

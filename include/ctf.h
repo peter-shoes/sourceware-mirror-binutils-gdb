@@ -149,6 +149,12 @@ extern "C"
    Every field in these structures must have corresponding code in the
    endianness-swapping machinery in libctf/ctf-open.c.  */
 
+typedef struct ctf_preamble
+{
+  uint64_t ctp_magic_version;	/* Magic number (CTFv4_MAGIC) and version.  */
+  uint64_t ctp_flags;		/* Flags (see below).  */
+} ctf_preamble_t;
+
 /* Warning: not aligned with the BTF preamble, though most of the fields are
    usually overlapping.  */
 
@@ -212,12 +218,6 @@ typedef struct ctf_btf_header
   uint32_t bth_str_len;		/* Length of string section.  */
 } ctf_btf_header_t;
 
-typedef struct ctf_preamble
-{
-  uint64_t ctp_magic_version;	/* Magic number (CTFv4_MAGIC) and version.  */
-  uint64_t ctp_flags;		/* Flags (see below).  */
-} ctf_preamble_t;
-
 /* Offsets in this header are relative to the end of the ctf_btf_header.  */
 
 typedef struct ctf_header
@@ -228,6 +228,8 @@ typedef struct ctf_header
   uint32_t cth_parent_name;	/* Ref to basename of parent.  */
   uint32_t cth_parent_strlen;	/* cth_strlen of parent (may be 0).  */
   uint32_t cth_parent_ntypes;	/* Number of types in parent (may be 0).  */
+  uint32_t cth_layout_off;	/* Layout offset.  */
+  uint32_t cth_layout_len;	/* Layout length.  */
   uint32_t cth_objt_off;	/* Offset of object section.  */
   uint32_t cth_objt_len;	/* Length of object section.  */
   uint32_t cth_func_off;	/* Offset of function section.  */
