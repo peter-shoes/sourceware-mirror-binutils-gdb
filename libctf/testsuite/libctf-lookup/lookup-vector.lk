@@ -1,0 +1,9 @@
+# lookup: open-and-dump.c
+# source: lookup-vector.c
+
+# Clang output for typedef double __v2df __attribute__((vector_size (16))) is:
+# [1] TYPEDEF '__v2df' type_id=3
+# [2] FLOAT 'double' size=8
+# [3] ARRAY '(anon)' type_id=2 index_type_id=4 nr_elems=2
+# [4] INT '__ARRAY_SIZE_TYPE__' size=4 ...
+
