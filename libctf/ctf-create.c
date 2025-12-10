@@ -989,7 +989,7 @@ ctf_add_tag (ctf_dict_t *fp, uint32_t flag, ctf_id_t type, const char *tag,
 
       /* Whole-type declarations.  */
 
-      if (component_idx == 0)
+      if (component_idx == -1)
 	{
 	  switch (ref_kind)
 	    {
@@ -1057,6 +1057,31 @@ ctf_add_tag (ctf_dict_t *fp, uint32_t flag, ctf_id_t type, const char *tag,
     {
       ctf_decl_tag_t *vlen = (ctf_decl_tag_t *) dtd->dtd_vlen;
       vlen->cdt_component_idx = component_idx;
+
+      /* Add the decl tag to the map.  */
+      void *decl_tag_list = NULL;
+      ctf_decl_tag_list_node_t *list_node;
+      if ((list_node = malloc (sizeof (ctf_decl_tag_list_node_t))) == NULL)
+	return ctf_set_typed_errno (fp, ENOMEM);
+
+      list_node->component_idx = component_idx;
+      list_node->decl_tag = type;
+      decl_tag_list
+	  = ctf_dynhash_lookup (fp->ctf_decl_tag_map, (void *)decl_type);
+
+      if (decl_tag_list == NULL)
+	{
+	  decl_tag_list = (ctf_list_t *)malloc (sizeof (ctf_list_t));
+	  err = ctf_dynhash_insert (fp->ctf_decl_tag_map, (void *)decl_type,
+				    (void *)decl_tag_list);
+	  if (err != 0)
+	    {
+	      free (decl_tag_list);
+	      return err * -1;
+	    }
+	}
+
+      ctf_list_append (decl_tag_list, (void *)list_node);
     }
 
   return dtd->dtd_type;

@@ -751,6 +751,12 @@ init_static_types (ctf_dict_t *fp, ctf_header_t *cth, int is_btf)
       == NULL)
     return ENOMEM;
 
+  /* UPTODO: Unclear that this free call is enough to free the list elements.  */
+  if ((fp->ctf_decl_tag_map
+       = ctf_dynhash_create (ctf_hash_integer, ctf_hash_eq_integer, NULL, free))
+      == NULL)
+    return ENOMEM;
+
   if ((fp->ctf_conflicting_enums
        = ctf_dynset_create (htab_hash_string, htab_eq_string, NULL)) == NULL)
     return ENOMEM;
@@ -1169,6 +1175,61 @@ init_static_types_names_internal (ctf_dict_t *fp, ctf_header_t *cth, int is_btf,
 	  return ctf_errno (fp);
 	}
     }
+  if (ctf_errno (fp) != ECTF_NEXT_END)
+    return ctf_errno (fp);
+
+  /* Traverse all decl tags and create the reverse mapping.  */
+
+  ctf_dprintf ("Getting decl tag mapping\n");
+
+  while ((type = ctf_type_kind_next (fp, &i, CTF_K_DECL_TAG)) != CTF_ERR)
+    {
+      ctf_id_t decl_type;
+      int64_t component_idx = -1;
+
+      /* Get the decl associated with the decl tag.  */
+      if ((decl_type = ctf_decl_tag (fp, type, &component_idx)) == CTF_ERR)
+	{
+	  ctf_next_destroy (i);
+	  return ctf_errno (fp);
+	}
+
+      /* Add the resulting {decl -> decl tag} mapping to our dynhash.  */
+      else
+	{
+	  void *decl_tag_list = NULL;
+	  ctf_decl_tag_list_node_t *list_node;
+	  if ((list_node = malloc (sizeof (ctf_decl_tag_list_node_t))) == NULL)
+	    return ctf_set_typed_errno (fp, ENOMEM);
+
+	  list_node->component_idx = component_idx;
+	  list_node->decl_tag = type;
+	  decl_tag_list
+	      = ctf_dynhash_lookup (fp->ctf_decl_tag_map, (void *)decl_type);
+
+	  if (decl_tag_list == NULL)
+	    {
+	      decl_tag_list = (ctf_list_t *)malloc (sizeof (ctf_list_t));
+	      err = ctf_dynhash_insert (fp->ctf_decl_tag_map,
+					(void *)decl_type,
+					(void *)decl_tag_list);
+	      if (err != 0)
+		{
+		  free (decl_tag_list);
+		  return err * -1;
+		}
+	    }
+
+	  ctf_list_append (decl_tag_list, (void *)list_node);
+	}
+
+      if (ctf_errno (fp) != ECTF_NEXT_END)
+	{
+	  ctf_next_destroy (i);
+	  return ctf_errno (fp);
+	}
+    }
+
   if (ctf_errno (fp) != ECTF_NEXT_END)
     return ctf_errno (fp);
 
@@ -2336,6 +2397,10 @@ ctf_dict_close (ctf_dict_t *fp)
   ctf_dtdef_t *dtd, *ntd;
   ctf_in_flight_dynsym_t *did, *nid;
   ctf_err_warning_t *err, *nerr;
+  ctf_next_t *it = NULL;
+  ctf_decl_tag_list_node_t *dtln, *ndtln;
+  void *dynhash_entry = NULL;
+  void *dynhash_value = NULL;
 
   if (fp == NULL)
     return;		   /* Allow ctf_dict_close(NULL) to simplify caller code.  */
@@ -2382,6 +2447,20 @@ ctf_dict_close (ctf_dict_t *fp)
   ctf_dynhash_destroy (fp->ctf_names);
   ctf_dynhash_destroy (fp->ctf_var_datasecs);
 
+  /* UPTODO: change the 0 error retur to CTF_MEMBER_ERR.  */
+  while (ctf_dynhash_next (fp->ctf_decl_tag_map, &it, &dynhash_entry,
+			   &dynhash_value)
+	 == 0)
+    {
+      for (dtln = ctf_list_prev (dynhash_value); dtln != NULL; dtln = ndtln)
+	{
+	  ndtln = ctf_list_prev (dtln);
+	  ctf_list_delete (dynhash_value, dtln);
+	  free (dtln);
+	}
+    }
+
+  ctf_dynhash_destroy (fp->ctf_decl_tag_map);
   ctf_dynhash_destroy (fp->ctf_symhash_func);
   ctf_dynhash_destroy (fp->ctf_symhash_objt);
   free (fp->ctf_funcidx_sxlate);

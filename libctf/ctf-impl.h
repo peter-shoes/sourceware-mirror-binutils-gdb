@@ -438,6 +438,7 @@ struct ctf_dict
 				       enumeration constants.  */
   ctf_lookup_t ctf_lookups[6];	    /* Pointers to nametabs for name lookup.  */
   ctf_dynhash_t *ctf_var_datasecs;  /* Variable -> datasec mappings.  */
+  ctf_dynhash_t *ctf_decl_tag_map;  /* Decl -> decl tag mappings.  */
   ctf_strs_t ctf_str[2];	    /* Array of string table base and bounds.  */
   ctf_strs_writable_t *ctf_dynstrtab; /* Dynamically allocated string table, if any. */
   ctf_dynhash_t *ctf_str_atoms;	  /* Hash table of ctf_str_atoms_t.  */
@@ -580,6 +581,14 @@ struct ctf_archive_internal
   void (*ctfi_bfd_close) (struct ctf_archive_internal *);
 };
 
+/* List structure for storing decls and their tags.  */
+typedef struct ctf_decl_tag_list_node
+{
+  ctf_list_t decl_tag_list;
+  ctf_id_t decl_tag;
+  int64_t component_idx;
+} ctf_decl_tag_list_node_t;
+
 /* Iterator state for the *_next() functions.  */
 
 /* A single hash key/value pair.  */
@@ -601,6 +610,7 @@ struct ctf_next
   ssize_t ctn_increment;
   const ctf_type_t *ctn_tp;
   size_t ctn_n;
+  void *ctn_p;
 
   /* Some iterators contain other iterators, in addition to their other
      state.  We allow for inner and outer iterators, for two-layer nested loops
