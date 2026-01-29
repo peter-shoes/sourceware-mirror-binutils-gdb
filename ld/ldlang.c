@@ -4161,7 +4161,7 @@ lang_write_ctf (int late)
      output.  */
   if (!err)
     contents = ctf_link_write (ctf_output, &output_size,
-			       (size_t) -1, &really_btf);
+			       (unsigned long) -1, &really_btf);
 
   /* Emit CTF or BTF, whichever was used and is needed.  We decide which to
      emit to based on the decision taken by section removal, above, not
