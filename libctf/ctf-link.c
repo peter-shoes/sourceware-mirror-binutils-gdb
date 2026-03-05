@@ -1501,9 +1501,7 @@ ctf_link_against (ctf_dict_t *fp, ctf_archive_t *against, ctf_archive_t *dict,
   ctf_next_t *it = NULL;
   const char *input_parent_cuname = NULL, *cuname;
   ctf_error_t err;
-  void *dict_val;
   ctf_dict_t *tmp;
-  ctf_archive_t *ret;
 
   if (ctf_archive_count (against) != 1)
     return ctf_err (err_locus (fp), ECTF_NOTYET,
