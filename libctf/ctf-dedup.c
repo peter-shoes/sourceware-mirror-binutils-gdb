@@ -1902,8 +1902,8 @@ ctf_dedup_mark_conflicting_hash (ctf_dict_t *fp, ctf_dict_t **inputs,
      dedup-against-first mode: these do not appear in the output mapping,
      so cannot be emitted.  (This should be impossible, hence this assertion.)  */
 
-  if (ctf_assert (fp, !(fp->ctf_link_flags & CTF_LINK_DEDUP_AGAINST_FIRST)
-		  || CTF_DEDUP_GID_TO_INPUT (id) > 0))
+  if (!ctf_assert (fp, !(fp->ctf_link_flags & CTF_LINK_DEDUP_AGAINST_FIRST)
+		   || CTF_DEDUP_GID_TO_INPUT (id) > 0))
     return -1;
 
   if ((name = ctf_type_name_raw (input, CTF_DEDUP_GID_TO_TYPE (id))) == NULL)
