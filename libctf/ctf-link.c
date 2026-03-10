@@ -710,17 +710,17 @@ ctf_link_deduplicating_open_inputs (ctf_dict_t *fp, ctf_dynhash_t *cu_names,
 	     filename if not set at all.  */
 
 	  if (ctf_dict_cuname (one_fp) == NULL &&
+	      one_input->clin_filename != NULL &&
 	      ctf_dict_set_cuname (one_fp, one_input->clin_filename) < 0)
 	    goto oom;
 
 	  if (one_input->cuname_prefix)
 	    {
-	      char *new_prefix;
 	      char *new_cuname;
 
-	      new_prefix = strdup (one_input->cuname_prefix);
+	      new_cuname = strdup (one_input->cuname_prefix);
 	      new_cuname = ctf_str_append (new_cuname, ctf_dict_cuname (one_fp));
-	      if (!new_prefix || new_cuname)
+	      if (!new_cuname)
 		goto oom;
 	      if (ctf_dict_set_cuname (one_fp, new_cuname) < 0)
 		goto oom;
