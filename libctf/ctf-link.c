@@ -777,7 +777,7 @@ ctf_link_deduplicating_open_inputs (ctf_dict_t *fp, ctf_dynhash_t *cu_names,
 
 	  /* This should never happen, but if it *does*, we want to know, because it
 	     breaks string lookup and thus eventually everything.  */
-	  if (one_fp->ctf_flags & LCTF_NO_STR)
+	  if (!ctf_assert (fp, !(one_fp->ctf_flags & LCTF_NO_STR)))
 	    {
 	      ctf_next_destroy (j);
 	      ctf_next_destroy (i);
