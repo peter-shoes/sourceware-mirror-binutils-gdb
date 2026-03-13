@@ -390,6 +390,10 @@ void
 ctf_err_copy (ctf_dict_t *dest, ctf_dict_t *src)
 {
   ctf_err_warning_t *cew;
+
+  if (src == dest)
+    return;
+
   for (cew = ctf_list_next (&src->ctf_errs_warnings); cew != NULL;
        cew = ctf_list_next (cew))
     {
