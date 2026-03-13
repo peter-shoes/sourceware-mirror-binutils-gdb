@@ -896,7 +896,11 @@ ctf_type_sect_is_btf (ctf_dict_t *fp, int force_ctf)
 	    if (!fp->ctf_write_suppressions
 		|| ctf_dynset_lookup (fp->ctf_write_suppressions,
 				      (const void *) (ctf_kind_t) prefix_kind) == NULL)
-	    return 0;
+	      {
+		ctf_dprintf ("Type %lx is prefixed with a nonelidable CTF-specific prefix %i: dict is CTF",
+			     dtd->dtd_type, kind);
+		return 0;
+	      }
 
 	  tp++;
 	}
@@ -910,7 +914,10 @@ ctf_type_sect_is_btf (ctf_dict_t *fp, int force_ctf)
 	continue;
 
       if (kind == CTF_K_FLOAT || kind == CTF_K_SLICE)
-	return 0;
+	{
+	  ctf_dprintf ("Type %lx is kind %i: dict is CTF", dtd->dtd_type, kind);
+	  return 0;
+	}
     }
 
   return 1;
@@ -1318,6 +1325,9 @@ ctf_serialize_output_format (ctf_dict_t *fp, int force_ctf)
 {
   int ctf_needed = 0;
 
+  if (fp->ctf_serialize.cs_initialized)
+    return 0;
+
   if (fp->ctf_flags & LCTF_NO_STR)
     return (ctf_set_errno (fp, ECTF_NOPARENT));
 
@@ -1481,11 +1491,8 @@ ctf_preserialize (ctf_dict_t *fp, int force_ctf)
 				 &objtidx_size, &funcidx_size) < 0)
     return -1;					/* errno is set for us.  */
 
-  if (!fp->ctf_serialize.cs_initialized)
-    {
-      if (ctf_serialize_output_format (fp, force_ctf) < 0)
-	return -1;				/* errno is set for us.  */
-    }
+  if (ctf_serialize_output_format (fp, force_ctf) < 0)
+    return -1;					/* errno is set for us.  */
 
   type_size = ctf_type_sect_size (fp);
 
