@@ -566,6 +566,14 @@ ctf_arc_find_magic (unsigned char *buf, size_t len, int *strtab)
   if ((ret = memmem (buf, len, &magic_16, sizeof (magic_16))) != NULL)
     return ret;
 
+  magic_16 = CTF_MAGIC;
+  if ((ret = memmem (buf, len, &magic_16, sizeof (magic_16))) != NULL)
+    return ret;
+
+  swap_thing (magic_16);
+  if ((ret = memmem (buf, len, &magic_16, sizeof (magic_16))) != NULL)
+    return ret;
+
   magic = CTFA_MAGIC;
   if ((ret = memmem (buf, len, &magic, sizeof (magic))) != NULL)
     {
@@ -695,6 +703,13 @@ ctf_new_archive_internal (unsigned char *buf, ctf_dict_t *fp, int v1,
 	  goto underflow;
 	}
 
+      /* Perhaps this is a raw v1 dict.  If it is, only one dict is
+	 permitted.  */
+
+      if (((*(unsigned short *) buf) == CTF_MAGIC)
+	  || (le32toh ((*(unsigned short *) buf) == CTF_MAGIC)))
+	v1 = 1;
+
       while ((magic = ctf_arc_find_magic (p, len - (p - buf), &strtab)) != NULL)
 	{
 	  if (strtab)
@@ -702,7 +717,15 @@ ctf_new_archive_internal (unsigned char *buf, ctf_dict_t *fp, int v1,
 
 	  p = magic + sizeof (uint16_t);
 	  num_dicts++;
+
+	  if (v1)
+	    break;
 	}
+
+      /* v1 cannot ever have a trailing strtab, no matter what magic numbers
+	 we might find.  */
+      if (v1)
+	strtab = 0;
 
       if (num_dicts == 0)
 	{
@@ -769,7 +792,8 @@ ctf_new_archive_internal (unsigned char *buf, ctf_dict_t *fp, int v1,
 	    }
 	}
 
-      ctf_dprintf ("v2 archive: %zi members\n", arci->ctfi_nmemb);
+      ctf_dprintf ("v%s archive: %zi members\n", v1 ? "1" : "2",
+		   arci->ctfi_nmemb);
 
       /* Archive has a string table: collate that, too, 1:1 with the dicts.  */
       if (strtab)
