@@ -1346,8 +1346,8 @@ ctf_serialize_output_format (ctf_dict_t *fp, int force_ctf)
   switch (ctf_type_sect_is_btf (fp, force_ctf))
     {
     case -1: return -1;				/* errno is set for us.  */
-    case 0: break;
-    default: ctf_needed = 1;
+    case 0: ctf_needed = 1;
+    default:;
     }
 
   if (ctf_needed && _libctf_btf_mode == LIBCTF_BTM_BTF)
