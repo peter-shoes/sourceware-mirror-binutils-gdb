@@ -108,7 +108,7 @@ ctf_arc_preserialize (ctf_dict_t **ctf_dicts, ssize_t ctf_dict_cnt,
 	+ ctf_dicts[0]->ctf_str_prov_len;
 
       if (ctf_dedup_strings (ctf_dicts[0]) < 0)
-	goto err;
+	goto err_nocopy;
 
       ctf_dprintf ("Deduplicated strings: original parent strlen: %zu; "
 		   "original lengths: %zu; final parent length: %zu.\n",
@@ -121,6 +121,7 @@ ctf_arc_preserialize (ctf_dict_t **ctf_dicts, ssize_t ctf_dict_cnt,
  err:
   err = ctf_errno (ctf_dicts[i]);
   ctf_err_copy (ctf_dicts[0], ctf_dicts[i]);
+ err_nocopy:
   for (i--; i >= 0; i--)
     ctf_depreserialize (ctf_dicts[i]);
   return err;
