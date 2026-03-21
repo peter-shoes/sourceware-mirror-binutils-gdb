@@ -743,32 +743,39 @@ ctf_new_archive_internal (unsigned char *buf, ctf_dict_t *fp, int v1,
       if ((arci->ctfi_members = calloc (num_dicts, sizeof (size_t))) == NULL)
 	goto err;
 
-      p = buf;
-      while ((magic = ctf_arc_find_magic (p, MIN (65, len - (p - buf)), &strtab)) != NULL)
+      if (!v1)
 	{
-	  ssize_t dict_len;
-	  ctf_sect_t tmp;
-
-	  if (strtab)
-	    break;
-
-	  p = magic;
-	  arci->ctfi_members[i] = (p - buf);
-
-	  memset (&tmp, 0, sizeof (ctf_sect_t));
-	  tmp.cts_size = len - (p - buf);	/* (upper bound)  */
-	  tmp.cts_data = p;
-	  if ((dict_len = ctf_buflen (&tmp, &err)) < 0)
+	  p = buf;
+	  while ((magic = ctf_arc_find_magic (p, MIN (65, len - (p - buf)), &strtab)) != NULL)
 	    {
-	      ctf_set_open_errno (errp, err);
-	      ctf_err (err_locus (NULL), err,
-		       _("determining dict length at archive offset %zi"),
-		       (p - buf));
-	      goto err_set;
-	    }
+	      ssize_t dict_len;
+	      ctf_sect_t tmp;
 
-	  i++;
-	  p += dict_len;
+	      if (strtab)
+		break;
+
+	      p = magic;
+	      arci->ctfi_members[i] = (p - buf);
+
+	      memset (&tmp, 0, sizeof (ctf_sect_t));
+	      tmp.cts_size = len - (p - buf);	/* (upper bound)  */
+	      tmp.cts_data = p;
+	      if ((dict_len = ctf_buflen (&tmp, &err)) < 0)
+		{
+		  ctf_set_open_errno (errp, err);
+		  ctf_err (err_locus (NULL), err,
+	    	       _("determining dict length at archive offset %zi"),
+	    	       (p - buf));
+		  goto err_set;
+		}
+
+	      i++;
+	      p += dict_len;
+	    }
+	}
+      else
+	{
+	  i = num_dicts;
 	}
 
       arci->ctfi_nmemb = i;

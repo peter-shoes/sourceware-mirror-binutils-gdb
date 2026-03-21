@@ -179,7 +179,7 @@ get_ctt_size_old (const ctf_dict_t *fp _libctf_unused_,
   return size;
 }
 
-static ssize_t
+ssize_t
 get_ctt_size_v1 (const ctf_dict_t *fp, const ctf_type_t *tp,
 		 ssize_t *sizep, ssize_t *incrementp)
 {
@@ -205,7 +205,7 @@ get_ctt_size_v2_unconverted (const ctf_dict_t *fp, const ctf_type_t *tp,
 			    CTF_LSIZE_SENT));
 }
 
-static ssize_t
+ssize_t
 get_ctt_size_v2 (const ctf_dict_t *fp, const ctf_type_t *tp,
 		 ssize_t *sizep, ssize_t *incrementp)
 {
@@ -277,7 +277,7 @@ get_vbytes_old (ctf_dict_t *fp, uint32_t kind, size_t vlen)
     }
 }
 
-static ssize_t
+ssize_t
 get_vbytes_v1 (ctf_dict_t *fp, const ctf_type_t *tp, ssize_t size)
 {
   uint32_t kind = CTF_V1_INFO_KIND (tp->ctt_info);
@@ -300,7 +300,7 @@ get_vbytes_v1 (ctf_dict_t *fp, const ctf_type_t *tp, ssize_t size)
   return (get_vbytes_old (fp, kind, vlen));
 }
 
-static ssize_t
+ssize_t
 get_vbytes_v2 (ctf_dict_t *fp, const ctf_type_t *tp, ssize_t size)
 {
   uint32_t kind = CTF_V2_INFO_KIND (tp->ctt_info);
@@ -524,7 +524,7 @@ init_symtab (ctf_dict_t *fp, const ctf_header_t *hp, const ctf_sect_t *sp)
    unconverted CTF header -- is kept, but its contents are not specified and are
    never used.  */
 
-static void
+void
 ctf_set_base (ctf_dict_t *fp, const ctf_header_t *hp, unsigned char *base)
 {
   fp->ctf_buf = base + (fp->ctf_buf - fp->ctf_base);
@@ -581,14 +581,14 @@ init_static_types (ctf_dict_t *fp, ctf_header_t *cth, int fresh, int is_btf)
 
   if (fp->ctf_version < CTF_VERSION_4)
     {
-#if 0
+// #if 0
       ctf_error_t err;
 
       if ((err = upgrade_types (fp, cth)) != 0)
 	return err;				/* Upgrade failed.  */
-#endif
-      ctf_err (err_locus (NULL), ECTF_INTERNAL, _("implementation of backward-compatible CTF reading still underway"));
-      return ECTF_INTERNAL;
+// #endif
+//       ctf_err (err_locus (NULL), ECTF_INTERNAL, _("implementation of backward-compatible CTF reading still underway"));
+//       return ECTF_INTERNAL;
     }
 
   tbuf = (ctf_type_t *) (fp->ctf_buf + cth->btf.bth_type_off);
@@ -1936,12 +1936,12 @@ ctf_bufopen_len (const ctf_sect_t *ctfsect, const ctf_sect_t *symsect,
 	}
       memcpy (hp, header_v3, sizeof (ctf_header_t));
 
-      ctf_err (err_locus (NULL), ECTF_INTERNAL,
-	       _("implementation of backward-compatible CTF reading still underway"));
-      return (ctf_set_open_errno (errp, ECTF_INTERNAL));
-#if 0
+//       ctf_err (err_locus (NULL), ECTF_INTERNAL,
+// 	       _("implementation of backward-compatible CTF reading still underway"));
+//       return (ctf_set_open_errno (errp, ECTF_INTERNAL));
+// #if 0
       upgrade_header_v3 (hp);
-#endif
+// #endif
     }
 
   /* Validation.  */
@@ -2030,6 +2030,54 @@ ctf_bufopen_len (const ctf_sect_t *ctfsect, const ctf_sect_t *symsect,
        || (hp->btf.bth_type_off < ctf_adjustment && hp->btf.bth_type_len != 0)
        || (hp->btf.bth_str_off < ctf_adjustment && hp->btf.bth_str_len != 0)))
     {
+
+	/* Compute all the sub‑expressions so we can print them.  */
+	bool c1  = hp->cth_objt_off + hp->cth_objt_len > hp->cth_func_off;
+	bool c2  = hp->cth_func_off + hp->cth_func_len > hp->cth_objtidx_off;
+	bool c3  = hp->cth_objtidx_off + hp->cth_objtidx_len > hp->cth_funcidx_off;
+	bool c4  = hp->cth_funcidx_off + hp->cth_funcidx_len > hp->btf.bth_type_off;
+	bool c5  = hp->btf.bth_type_off + hp->btf.bth_type_len > hp->btf.bth_str_off;
+	bool c6  = (hp->cth_objt_off      < ctf_adjustment && hp->cth_objt_len      != 0);
+	bool c7  = (hp->cth_func_off      < ctf_adjustment && hp->cth_func_len      != 0);
+	bool c8  = (hp->cth_objtidx_off   < ctf_adjustment && hp->cth_objtidx_len   != 0);
+	bool c9  = (hp->cth_funcidx_off   < ctf_adjustment && hp->cth_funcidx_len   != 0);
+	bool c10 = (hp->btf.bth_type_off  < ctf_adjustment && hp->btf.bth_type_len  != 0);
+	bool c11 = (hp->btf.bth_str_off   < ctf_adjustment && hp->btf.bth_str_len   != 0);
+
+	if (c1)
+	printf("DEBUG: c1  (objt range > func off): %d  (%u + %u > %u)\n",
+	c1, hp->cth_objt_off, hp->cth_objt_len, hp->cth_func_off);
+	if (c2)
+	printf("DEBUG: c2  (func range > objtidx off): %d  (%u + %u > %u)\n",
+	c2, hp->cth_func_off, hp->cth_func_len, hp->cth_objtidx_off);
+	if (c3)
+	printf("DEBUG: c3  (objtidx range > funcidx off): %d  (%u + %u > %u)\n",
+	c3, hp->cth_objtidx_off, hp->cth_objtidx_len, hp->cth_funcidx_off);
+	if (c4)
+	printf("DEBUG: c4  (funcidx range > btf type off): %d  (%u + %u > %u)\n",
+	c4, hp->cth_funcidx_off, hp->cth_funcidx_len, hp->btf.bth_type_off);
+	if (c5)
+	printf("DEBUG: c5  (btf type range > btf str off): %d  (%u + %u > %u)\n",
+	c5, hp->btf.bth_type_off, hp->btf.bth_type_len, hp->btf.bth_str_off);
+	if (c6)
+	printf("DEBUG: c6  (objt before adj and non‑zero): %d  (off=%u, len=%u, adj=%u)\n",
+	c6, hp->cth_objt_off,    hp->cth_objt_len,    ctf_adjustment);
+	if (c7)
+	printf("DEBUG: c7  (func before adj and non‑zero): %d  (off=%u, len=%u, adj=%u)\n",
+	c7, hp->cth_func_off,    hp->cth_func_len,    ctf_adjustment);
+	if (c8)
+	printf("DEBUG: c8  (objtidx before adj and non‑zero): %d  (off=%u, len=%u, adj=%u)\n",
+	c8, hp->cth_objtidx_off, hp->cth_objtidx_len, ctf_adjustment);
+	if (c9)
+	printf("DEBUG: c9  (funcidx before adj and non‑zero): %d  (off=%u, len=%u, adj=%u)\n",
+	c9, hp->cth_funcidx_off, hp->cth_funcidx_len, ctf_adjustment);
+	if (c10)
+	printf("DEBUG: c10 (btf type before adj and non‑zero): %d  (off=%u, len=%u, adj=%u)\n",
+	c10, hp->btf.bth_type_off, hp->btf.bth_type_len, ctf_adjustment);
+	if (c11)
+	printf("DEBUG: c11 (btf str before adj and non‑zero): %d  (off=%u, len=%u, adj=%u)\n",
+	c11, hp->btf.bth_str_off, hp->btf.bth_str_len, ctf_adjustment);
+
       ctf_err (err_locus (NULL), ECTF_CORRUPT,
 	       _("overlapping or misordered BTF/CTF sections"));
       ctf_set_open_errno (errp, ECTF_CORRUPT);
@@ -2045,6 +2093,27 @@ ctf_bufopen_len (const ctf_sect_t *ctfsect, const ctf_sect_t *symsect,
        || (hp->cth_func_off & 2) || (hp->cth_objtidx_off & 2)
        || (hp->cth_funcidx_off & 2) || (hp->btf.bth_type_off & 3)))
     {
+	bool a1 = (hp->cth_objt_off    & 2);
+	bool a2 = (hp->cth_func_off    & 2);
+	bool a3 = (hp->cth_objtidx_off & 2);
+	bool a4 = (hp->cth_funcidx_off & 2);
+	bool a5 = (hp->btf.bth_type_off & 3);
+	
+	if (a1)
+	printf("DEBUG: a1 (cth_objt_off & 2): %d (cth_objt_off=0x%x)\n",
+	a1, hp->cth_objt_off);
+	if (a2)
+	printf("DEBUG: a2 (cth_func_off & 2): %d (cth_func_off=0x%x)\n",
+	a2, hp->cth_func_off);
+	if (a3)
+	printf("DEBUG: a3 (cth_objtidx_off & 2): %d (cth_objtidx_off=0x%x)\n",
+	a3, hp->cth_objtidx_off);
+	if (a4)
+	printf("DEBUG: a4 (cth_funcidx_off & 2): %d (cth_funcidx_off=0x%x)\n",
+	a4, hp->cth_funcidx_off);
+	if (a5)
+	printf("DEBUG: a5 (bth_type_off & 3): %d (bth_type_off=0x%x)\n",
+	a5, hp->btf.bth_type_off);
       ctf_err (err_locus (NULL), ECTF_CORRUPT,
 	       _("CTF sections not properly aligned"));
       ctf_set_open_errno (errp, ECTF_CORRUPT);

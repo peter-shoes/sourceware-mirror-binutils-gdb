@@ -1,4 +1,4 @@
-kind/* Opening CTF files: back-compatibility.
+/* Opening CTF files: back-compatibility.
    (TODO: not yet implemented, not yet tied in to build system.)
    Copyright (C) 2019-2025 Free Software Foundation, Inc.
 
@@ -26,45 +26,57 @@ kind/* Opening CTF files: back-compatibility.
 #include <bfd.h>
 #include <zlib.h>
 
-/* Upgrade the header to CTF_VERSION_4.  The upgrade is done in-place,
-   end-to-start. UPTODO: redo this */
+/* Upgrade the header to CTF_VERSION_4 (AKA CTFv3).  The upgrade is done
+   in-place, end-to-start. UPTODO: redo this */
 void
 upgrade_header_v2 (ctf_header_t *hp)
 {
   ctf_header_v2_t *oldhp = (ctf_header_v2_t *) hp;
+  ctf_header_v3_t *newhp = (ctf_header_v3_t *) hp;
 
-  hp->cth_strlen = oldhp->cth_strlen;
-  hp->cth_stroff = oldhp->cth_stroff;
-  hp->cth_typeoff = oldhp->cth_typeoff;
-  hp->cth_varoff = oldhp->cth_varoff;
-  hp->cth_funcidxoff = hp->cth_varoff;		/* No index sections.  */
-  hp->cth_objtidxoff = hp->cth_funcidxoff;
-  hp->cth_funcoff = oldhp->cth_funcoff;
-  hp->cth_objtoff = oldhp->cth_objtoff;
-  hp->cth_lbloff = oldhp->cth_lbloff;
-  hp->cth_parent_strlen = 0;			/* Strings start at offset 0.  */
-  hp->cth_cu_name = 0;				/* No CU name.  */
+  newhp->cth_strlen = oldhp->cth_strlen;
+  newhp->cth_stroff = oldhp->cth_stroff;
+  newhp->cth_typeoff = oldhp->cth_typeoff;
+  newhp->cth_varoff = oldhp->cth_varoff;
+  newhp->cth_funcidxoff = newhp->cth_varoff;		/* No index sections.  */
+  newhp->cth_objtidxoff = newhp->cth_funcidxoff;
+  newhp->cth_funcoff = oldhp->cth_funcoff;
+  newhp->cth_objtoff = oldhp->cth_objtoff;
+  newhp->cth_lbloff = oldhp->cth_lbloff;
+  newhp->cth_parlabel = oldhp->cth_parlabel;
+  newhp->cth_parname = oldhp->cth_parname;
+  newhp->cth_cuname = 0;				/* No CU name.  */
+
+  hp = (ctf_header_t *) newhp;
 }
 
 /* Ditto, for CTFv3. UPTODO: redo this */
 void
-upgrade_header_v3 (ctf_header_t *hp)
+upgrade_header_v3 (ctf_header_t *hp1)
 {
-  ctf_header_v3_t *oldhp = (ctf_header_v3_t *) hp;
+  ctf_header_v3_t *oldhp = (ctf_header_v3_t *) hp1;
+  ctf_header_t *hp = malloc(sizeof(ctf_header_t));
+  memcpy(hp, hp1, sizeof (ctf_header_t));
 
-  hp->btf.bth_str_len = oldhp->cth_strlen;
-  hp->btf.bth_str_off = oldhp->cth_stroff;
   hp->btf.bth_type_off = oldhp->cth_typeoff;
-  hp->cth_funcidx_off = oldhp->cth_funcidxoff;
-  hp->cth_objtidx_off = oldhp->cth_objtidxoff;
-  hp->cth_func_off = oldhp->cth_funcoff;
-  hp->cth_objt_off = oldhp->cth_objtoff;
-  /* lens */
-  hp->cth_lbloff = oldhp->cth_lbloff;
-  hp->cth_parent_strlen = 0;			/* Strings start at offset 0.  */
-  hp->cth_cu_name = oldhp->cth_cuname;
-  hp->cth_parent_name = oldhp->cth_parname;
+//   hp->btf.bth_type_len = oldhp->cth_stroff - oldhp->cth_typeoff;
+  hp->btf.bth_str_off = oldhp->cth_stroff;
+  hp->btf.bth_str_len = oldhp->cth_strlen;
+  hp->cth_preamble.ctp_flags = oldhp->cth_preamble.ctp_flags;
+//   hp->cth_preamble.ctp_magic_version = oldhp->cth_preamble.ctp_version;
+//   hp->cth_cu_name;		/* Ref to CU name (may be 0).  */
+  hp->cth_parent_strlen = 0;
   hp->cth_parent_ntypes = 0;
+  hp->cth_objt_off = oldhp->cth_objtoff;
+  hp->cth_objt_len = oldhp->cth_funcoff - hp->cth_objt_off;
+  hp->cth_func_off = oldhp->cth_funcoff;
+  hp->cth_func_len = oldhp->cth_objtidxoff - hp->cth_func_off;
+  hp->cth_objtidx_off = oldhp->cth_objtidxoff;
+  hp->cth_objtidx_len = oldhp->cth_funcidxoff - hp->cth_objtidx_off;
+  hp->cth_funcidx_off = oldhp->cth_funcidxoff;
+//   hp->cth_funcidx_len;
+  memcpy(hp1, hp, sizeof (ctf_header_t));
+  free(hp);
 }
 
 /* Set the version of the CTF file. */
@@ -77,8 +89,14 @@ static void
 ctf_set_version (ctf_dict_t *fp, ctf_header_t *cth, int ctf_version)
 {
   fp->ctf_version = ctf_version;
-  cth->cth_version = ctf_version;
-  fp->ctf_dictops = &ctf_dictops[ctf_version];
+
+  if (ctf_version < CTF_VERSION_5)
+    cth->cth_preamble.ctp_magic_version = CTF_MAGIC & ctf_version;
+  else
+    cth->cth_preamble.ctp_magic_version = CTFv4_MAGIC & ctf_version;
+
+    //TODO: check later
+//   fp->ctf_dictops = &ctf_dictops[ctf_version];
 }
 
 /* Upgrade the type table to CTF_VERSION_3 (really CTF_VERSION_1_UPGRADED_3)
@@ -93,12 +111,13 @@ ctf_set_version (ctf_dict_t *fp, ctf_header_t *cth, int ctf_version)
    Type kinds not checked here due to nonexistence in older formats:
       CTF_K_SLICE.  */
 static int
-upgrade_types_v1 (ctf_dict_t *fp, ctf_header_t *cth)
+upgrade_types_v1 (ctf_dict_t *fp, ctf_header_t *cth_old)
 {
   const ctf_type_v1_t *tbuf;
   const ctf_type_v1_t *tend;
   unsigned char *ctf_base, *old_ctf_base = (unsigned char *) fp->ctf_dynbase;
   ctf_type_t *t2buf;
+  ctf_header_v3_t *cth = (ctf_header_v3_t *) cth_old;
 
   ssize_t increase = 0, size, increment, v2increment, vbytes, v2bytes;
   const ctf_type_v1_t *tp;
@@ -121,15 +140,15 @@ upgrade_types_v1 (ctf_dict_t *fp, ctf_header_t *cth)
   for (tp = tbuf; tp < tend;
        tp = (ctf_type_v1_t *) ((uintptr_t) tp + increment + vbytes))
     {
-      ctf_kind_t kind = CTF_V1_INFO_KIND (tp->ctt_info);
-      unsigned long vlen = CTF_V1_INFO_VLEN (tp->ctt_info);
+//       ctf_kind_t kind = CTF_V1_INFO_KIND (tp->ctt_info);
+//       unsigned long vlen = CTF_V1_INFO_VLEN (tp->ctt_info);
 
       size = get_ctt_size_v1 (fp, (const ctf_type_t *) tp, NULL, &increment);
-      vbytes = get_vbytes_v1 (fp, kind, size, vlen);
+      vbytes = get_vbytes_v1 (fp, (const ctf_type_t *) tp, size);
 
       get_ctt_size_v2_unconverted (fp, (const ctf_type_t *) tp, NULL,
 				   &v2increment);
-      v2bytes = get_vbytes_v2 (fp, kind, size, vlen);
+      v2bytes = get_vbytes_v2 (fp, (const ctf_type_t *) tp, size);
 
       if ((vbytes < 0) || (size < 0))
 	return ECTF_CORRUPT;
@@ -162,7 +181,9 @@ upgrade_types_v1 (ctf_dict_t *fp, ctf_header_t *cth)
   fp->ctf_base = ctf_base;
   fp->ctf_buf = ctf_base;
   fp->ctf_dynbase = ctf_base;
-  ctf_set_base (fp, cth, ctf_base);
+
+  // TODO: check risky cast
+  ctf_set_base (fp, (ctf_header_t *) cth, ctf_base);
 
   t2buf = (ctf_type_t *) (fp->ctf_buf + cth->cth_typeoff);
 
@@ -182,7 +203,7 @@ upgrade_types_v1 (ctf_dict_t *fp, ctf_header_t *cth)
       void *vdata, *v2data;
 
       size = get_ctt_size_v1 (fp, (const ctf_type_t *) tp, NULL, &increment);
-      vbytes = get_vbytes_v1 (fp, kind, size, vlen);
+      vbytes = get_vbytes_v1 (fp, (const ctf_type_t *) tp, size);
 
       t2p->ctt_name = tp->ctt_name;
       t2p->ctt_info = CTF_TYPE_INFO (kind, isroot, vlen);
@@ -209,14 +230,23 @@ upgrade_types_v1 (ctf_dict_t *fp, ctf_header_t *cth)
 	    t2p->ctt_size = size;
 	  else
 	    {
-	      t2p->ctt_lsizehi = CTF_SIZE_TO_LSIZE_HI (size);
-	      t2p->ctt_lsizelo = CTF_SIZE_TO_LSIZE_LO (size);
+		// TODO: not sure how to handle this
+		t2p->ctt_size = size;
+		// t2p->ctt_lsizehi = CTF_SIZE_TO_LSIZE_HI (size);
+		// t2p->ctt_lsizelo = CTF_SIZE_TO_LSIZE_LO (size);
 	    }
+	  break;
+	default:
+	  /* This should not come up, but we are supressing warnings.  */
+	  ctf_err (err_locus (fp), ECTF_CORRUPT,
+		   _("unexpected CTF kind in type conversion: %x"),
+		   kind);
+	  return ECTF_CORRUPT;
 	  break;
 	}
 
       v2size = get_ctt_size_v2 (fp, t2p, NULL, &v2increment);
-      v2bytes = get_vbytes_v2 (fp, kind, v2size, vlen);
+      v2bytes = get_vbytes_v2 (fp, (const ctf_type_t *) tp, v2size);
 
       /* Catch out-of-sync get_ctt_size_*().  The count goes wrong if
 	 these are not identical (and having them different makes no
@@ -246,16 +276,17 @@ upgrade_types_v1 (ctf_dict_t *fp, ctf_header_t *cth)
 	  {
 	    ctf_member_t tmp;
 	    const ctf_member_v1_t *m1 = (const ctf_member_v1_t *) vdata;
-	    const ctf_lmember_v1_t *lm1 = (const ctf_lmember_v1_t *) m1;
+	//     const ctf_lmember_v1_t *lm1 = (const ctf_lmember_v1_t *) m1;
 	    ctf_member_t *m2 = (ctf_member_t *) v2data;
-	    ctf_lmember_t *lm2 = (ctf_lmember_t *) m2;
+	//     ctf_lmember_t *lm2 = (ctf_lmember_t *) m2;
 	    unsigned long i;
 
 	    /* We walk all four pointers forward, but only reference the two
 	       that are valid for the given size, to avoid quadruplicating all
 	       the code.  */
 
-	    for (i = vlen; i != 0; i--, m1++, lm1++, m2++, lm2++)
+	//     for (i = vlen; i != 0; i--, m1++, lm1++, m2++, lm2++)
+	    for (i = vlen; i != 0; i--, m1++, m2++)
 	      {
 		size_t offset;
 		if (size < CTF_LSTRUCT_THRESH_V1)
@@ -266,9 +297,10 @@ upgrade_types_v1 (ctf_dict_t *fp, ctf_header_t *cth)
 		  }
 		else
 		  {
-		    offset = CTF_LMEM_OFFSET (lm1);
-		    tmp.ctm_name = lm1->ctlm_name;
-		    tmp.ctm_type = lm1->ctlm_type;
+			// TODO
+		//     offset = CTF_LMEM_OFFSET (lm1);
+		//     tmp.ctm_name = lm1->ctlm_name;
+		//     tmp.ctm_type = lm1->ctlm_type;
 		  }
 		if (size < CTF_LSTRUCT_THRESH)
 		  {
@@ -278,10 +310,11 @@ upgrade_types_v1 (ctf_dict_t *fp, ctf_header_t *cth)
 		  }
 		else
 		  {
-		    lm2->ctlm_name = tmp.ctm_name;
-		    lm2->ctlm_type = tmp.ctm_type;
-		    lm2->ctlm_offsethi = CTF_OFFSET_TO_LMEMHI (offset);
-		    lm2->ctlm_offsetlo = CTF_OFFSET_TO_LMEMLO (offset);
+			// TODO
+		//     lm2->ctlm_name = tmp.ctm_name;
+		//     lm2->ctlm_type = tmp.ctm_type;
+		//     lm2->ctlm_offsethi = CTF_OFFSET_TO_LMEMHI (offset);
+		//     lm2->ctlm_offsetlo = CTF_OFFSET_TO_LMEMLO (offset);
 		  }
 	      }
 	    break;
@@ -309,17 +342,17 @@ upgrade_types_v1 (ctf_dict_t *fp, ctf_header_t *cth)
 
   assert ((size_t) t2p - (size_t) fp->ctf_buf == cth->cth_stroff);
 
-  ctf_set_version (fp, cth, CTF_VERSION_1_UPGRADED_3);
+  ctf_set_version (fp, (ctf_header_t *) cth, CTF_VERSION_1_UPGRADED_3);
   free (old_ctf_base);
 
   return 0;
 }
 
 /* Upgrade from any earlier version.  */
-static int
+int
 upgrade_types (ctf_dict_t *fp, ctf_header_t *cth)
 {
-  switch (cth->cth_version)
+  switch (((ctf_header_v3_t *) cth)->cth_preamble.ctp_version)
     {
       /* v1 requires a full pass and reformatting.  */
     case CTF_VERSION_1:
@@ -348,191 +381,191 @@ upgrade_types (ctf_dict_t *fp, ctf_header_t *cth)
 /* Flip the endianness of the v3 type section, a tagged array of ctf_type or
    ctf_stype followed by variable data.  */
 
-static int
-flip_types_v3 (ctf_dict_t *fp, void *start, size_t len, int to_foreign)
-{
-  ctf_type_t *t = start;
+// static int
+// flip_types_v3 (ctf_dict_t *fp, void *start, size_t len, int to_foreign)
+// {
+//   ctf_type_v2_t *t = start;
 
-  while ((uintptr_t) t < ((uintptr_t) start) + len)
-    {
-      ctf_kind_t kind;
-      size_t size;
-      uint32_t vlen;
-      size_t vbytes;
+//   while ((uintptr_t) t < ((uintptr_t) start) + len)
+//     {
+//       ctf_kind_t kind;
+//       size_t size;
+//       uint32_t vlen;
+//       size_t vbytes;
 
-      if (to_foreign)
-	{
-	  kind = CTF_V2_INFO_KIND (t->ctt_info);
-	  size = t->ctt_size;
-	  vlen = CTF_V2_INFO_VLEN (t->ctt_info);
-	  vbytes = get_vbytes_v2 (fp, kind, size, vlen);
-	}
+//       if (to_foreign)
+// 	{
+// 	  kind = CTF_V2_INFO_KIND (t->ctt_info);
+// 	  size = t->ctt_size;
+// 	  vlen = CTF_V2_INFO_VLEN (t->ctt_info);
+// 	  vbytes = get_vbytes_v2 (fp, (ctf_type_t *) t, size);
+// 	}
 
-      swap_thing (t->ctt_name);
-      swap_thing (t->ctt_info);
-      swap_thing (t->ctt_size);
+//       swap_thing (t->ctt_name);
+//       swap_thing (t->ctt_info);
+//       swap_thing (t->ctt_size);
 
-      if (!to_foreign)
-	{
-	  kind = CTF_V2_INFO_KIND (t->ctt_info);
-	  size = t->ctt_size;
-	  vlen = CTF_V2_INFO_VLEN (t->ctt_info);
-	  vbytes = get_vbytes_v2 (fp, kind, size, vlen);
-	}
+//       if (!to_foreign)
+// 	{
+// 	  kind = CTF_V2_INFO_KIND (t->ctt_info);
+// 	  size = t->ctt_size;
+// 	  vlen = CTF_V2_INFO_VLEN (t->ctt_info);
+// 	  vbytes = get_vbytes_v2 (fp, (ctf_type_t *) t, size);
+// 	}
 
-      if (_libctf_unlikely_ (size == CTF_LSIZE_SENT))
-	{
-	  if (to_foreign)
-	    size = CTF_TYPE_LSIZE (t);
+//       if (_libctf_unlikely_ (size == CTF_LSIZE_SENT))
+// 	{
+// 	  if (to_foreign)
+// 	    size = CTF_TYPE_LSIZE (t);
 
-	  swap_thing (t->ctt_lsizehi);
-	  swap_thing (t->ctt_lsizelo);
+// 	  swap_thing (t->ctt_lsizehi);
+// 	  swap_thing (t->ctt_lsizelo);
 
-	  if (!to_foreign)
-	    size = CTF_TYPE_LSIZE (t);
+// 	  if (!to_foreign)
+// 	    size = CTF_V3_TYPE_LSIZE (t);
 
-	  t = (ctf_type_t *) ((uintptr_t) t + sizeof (ctf_type_t));
-	}
-      else
-	t = (ctf_type_t *) ((uintptr_t) t + sizeof (ctf_stype_t));
+// 	  t = (ctf_type_t *) ((uintptr_t) t + sizeof (ctf_type_t));
+// 	}
+//       else
+// 	t = (ctf_type_t *) ((uintptr_t) t + sizeof (ctf_stype_v2_t));
 
-      switch (kind)
-	{
-	case CTF_K_FORWARD:
-	case CTF_K_UNKNOWN:
-	case CTF_K_POINTER:
-	case CTF_K_TYPEDEF:
-	case CTF_K_VOLATILE:
-	case CTF_K_CONST:
-	case CTF_K_RESTRICT:
-	  /* These types have no vlen data to swap.  */
-	  assert (vbytes == 0);
-	  break;
+//       switch (kind)
+// 	{
+// 	case CTF_K_FORWARD:
+// 	case CTF_K_UNKNOWN:
+// 	case CTF_K_POINTER:
+// 	case CTF_K_TYPEDEF:
+// 	case CTF_K_VOLATILE:
+// 	case CTF_K_CONST:
+// 	case CTF_K_RESTRICT:
+// 	  /* These types have no vlen data to swap.  */
+// 	  assert (vbytes == 0);
+// 	  break;
 
-	case CTF_K_INTEGER:
-	case CTF_K_FLOAT:
-	  {
-	    /* These types have a single uint32_t.  */
+// 	case CTF_K_INTEGER:
+// 	case CTF_K_FLOAT:
+// 	  {
+// 	    /* These types have a single uint32_t.  */
 
-	    uint32_t *item = (uint32_t *) t;
+// 	    uint32_t *item = (uint32_t *) t;
 
-	    swap_thing (*item);
-	    break;
-	  }
+// 	    swap_thing (*item);
+// 	    break;
+// 	  }
 
-	case CTF_K_FUNCTION:
-	  {
-	    /* This type has a bunch of uint32_ts.  */
+// 	case CTF_K_FUNCTION:
+// 	  {
+// 	    /* This type has a bunch of uint32_ts.  */
 
-	    uint32_t *item = (uint32_t *) t;
-	    ssize_t i;
+// 	    uint32_t *item = (uint32_t *) t;
+// 	    ssize_t i;
 
-	    for (i = vlen; i > 0; item++, i--)
-	      swap_thing (*item);
-	    break;
-	  }
+// 	    for (i = vlen; i > 0; item++, i--)
+// 	      swap_thing (*item);
+// 	    break;
+// 	  }
 
-	case CTF_K_ARRAY:
-	  {
-	    /* This has a single ctf_array_t.  */
+// 	case CTF_K_ARRAY:
+// 	  {
+// 	    /* This has a single ctf_array_t.  */
 
-	    ctf_array_t *a = (ctf_array_t *) t;
+// 	    ctf_array_t *a = (ctf_array_t *) t;
 
-	    assert (vbytes == sizeof (ctf_array_t));
-	    swap_thing (a->cta_contents);
-	    swap_thing (a->cta_index);
-	    swap_thing (a->cta_nelems);
+// 	    assert (vbytes == sizeof (ctf_array_t));
+// 	    swap_thing (a->cta_contents);
+// 	    swap_thing (a->cta_index);
+// 	    swap_thing (a->cta_nelems);
 
-	    break;
-	  }
+// 	    break;
+// 	  }
 
-	case CTF_K_SLICE:
-	  {
-	    /* This has a single ctf_slice_t.  */
+// 	case CTF_K_SLICE:
+// 	  {
+// 	    /* This has a single ctf_slice_t.  */
 
-	    ctf_slice_t *s = (ctf_slice_t *) t;
+// 	    ctf_slice_t *s = (ctf_slice_t *) t;
 
-	    assert (vbytes == sizeof (ctf_slice_t));
-	    swap_thing (s->cts_type);
-	    swap_thing (s->cts_offset);
-	    swap_thing (s->cts_bits);
+// 	    assert (vbytes == sizeof (ctf_slice_t));
+// 	    swap_thing (s->cts_type);
+// 	    swap_thing (s->cts_offset);
+// 	    swap_thing (s->cts_bits);
 
-	    break;
-	  }
+// 	    break;
+// 	  }
 
-	case CTF_K_STRUCT:
-	case CTF_K_UNION:
-	  {
-	    /* This has an array of ctf_member or ctf_lmember, depending on
-	       size.  We could consider it to be a simple array of uint32_t,
-	       but for safety's sake in case these structures ever acquire
-	       non-uint32_t members, do it member by member.  */
+// 	case CTF_K_STRUCT:
+// 	case CTF_K_UNION:
+// 	  {
+// 	    /* This has an array of ctf_member or ctf_lmember, depending on
+// 	       size.  We could consider it to be a simple array of uint32_t,
+// 	       but for safety's sake in case these structures ever acquire
+// 	       non-uint32_t members, do it member by member.  */
 
-	    if (_libctf_unlikely_ (size >= CTF_LSTRUCT_THRESH))
-	      {
-		ctf_lmember_t *lm = (ctf_lmember_t *) t;
-		ssize_t i;
-		for (i = vlen; i > 0; i--, lm++)
-		  {
-		    swap_thing (lm->ctlm_name);
-		    swap_thing (lm->ctlm_offsethi);
-		    swap_thing (lm->ctlm_type);
-		    swap_thing (lm->ctlm_offsetlo);
-		  }
-	      }
-	    else
-	      {
-		ctf_member_t *m = (ctf_member_t *) t;
-		ssize_t i;
-		for (i = vlen; i > 0; i--, m++)
-		  {
-		    swap_thing (m->ctm_name);
-		    swap_thing (m->ctm_offset);
-		    swap_thing (m->ctm_type);
-		  }
-	      }
-	    break;
-	  }
+// 	    if (_libctf_unlikely_ (size >= CTF_LSTRUCT_THRESH))
+// 	      {
+// 		ctf_lmember_t *lm = (ctf_lmember_t *) t;
+// 		ssize_t i;
+// 		for (i = vlen; i > 0; i--, lm++)
+// 		  {
+// 		    swap_thing (lm->ctlm_name);
+// 		    swap_thing (lm->ctlm_offsethi);
+// 		    swap_thing (lm->ctlm_type);
+// 		    swap_thing (lm->ctlm_offsetlo);
+// 		  }
+// 	      }
+// 	    else
+// 	      {
+// 		ctf_member_t *m = (ctf_member_t *) t;
+// 		ssize_t i;
+// 		for (i = vlen; i > 0; i--, m++)
+// 		  {
+// 		    swap_thing (m->ctm_name);
+// 		    swap_thing (m->ctm_offset);
+// 		    swap_thing (m->ctm_type);
+// 		  }
+// 	      }
+// 	    break;
+// 	  }
 
-	case CTF_K_ENUM:
-	  {
-	    /* This has an array of ctf_enum_t.  */
+// 	case CTF_K_ENUM:
+// 	  {
+// 	    /* This has an array of ctf_enum_t.  */
 
-	    ctf_enum_t *item = (ctf_enum_t *) t;
-	    ssize_t i;
+// 	    ctf_enum_t *item = (ctf_enum_t *) t;
+// 	    ssize_t i;
 
-	    for (i = vlen; i > 0; item++, i--)
-	      {
-		swap_thing (item->cte_name);
-		swap_thing (item->cte_value);
-	      }
-	    break;
-	  }
-	default:
-	  ctf_err (err_locus (fp), ECTF_CORRUPT,
-		   _("unhandled CTF kind in endianness conversion: %x"),
-		   kind);
-	  return ECTF_CORRUPT;
-	}
+// 	    for (i = vlen; i > 0; item++, i--)
+// 	      {
+// 		swap_thing (item->cte_name);
+// 		swap_thing (item->cte_value);
+// 	      }
+// 	    break;
+// 	  }
+// 	default:
+// 	  ctf_err (err_locus (fp), ECTF_CORRUPT,
+// 		   _("unhandled CTF kind in endianness conversion: %x"),
+// 		   kind);
+// 	  return ECTF_CORRUPT;
+// 	}
 
-      t = (ctf_type_t *) ((uintptr_t) t + vbytes);
-    }
+//       t = (ctf_type_t *) ((uintptr_t) t + vbytes);
+//     }
 
-  return 0;
-}
+//   return 0;
+// }
 
 /* Flip the endianness of the v3 variable section, an array of ctf_varent_t.  */
 
-static void
-flip_vars_v3 (void *start, size_t len)
-{
-  ctf_varent_t *var = start;
-  ssize_t i;
+// static void
+// flip_vars_v3 (void *start, size_t len)
+// {
+//   ctf_varent_t *var = start;
+//   ssize_t i;
 
-  for (i = len / sizeof (struct ctf_varent); i > 0; var++, i--)
-    {
-      swap_thing (var->ctv_name);
-      swap_thing (var->ctv_type);
-    }
-}
+//   for (i = len / sizeof (struct ctf_varent); i > 0; var++, i--)
+//     {
+//       swap_thing (var->ctv_name);
+//       swap_thing (var->ctv_type);
+//     }
+// }
 
