@@ -2406,6 +2406,12 @@ ctf_bufopen_len (const ctf_sect_t *ctfsect, const ctf_sect_t *symsect,
   if ((err = init_symtab (fp, hp, symsect)) != 0)
     goto bad;
 
+  /* We need to upgrade the variables to CTF_K_VAR before they will be
+     recognized by v4+ machinery.  */
+  if (fp->ctf_version < CTF_VERSION_4)
+    if ((err = upgrade_vars(fp, hp)) == CTF_ERR)
+      goto bad;
+
   ctf_set_ctl_hashes (fp);
 
   if (symsect != NULL)

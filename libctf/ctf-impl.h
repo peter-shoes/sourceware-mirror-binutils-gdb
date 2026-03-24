@@ -731,6 +731,7 @@ extern ctf_dict_t *ctf_get_dict (const ctf_dict_t *fp, ctf_id_t type);
 extern void upgrade_header_v2 (ctf_header_t *hp);
 extern void upgrade_header_v3 (ctf_header_t *hp);
 extern int upgrade_types (ctf_dict_t *fp, ctf_header_t *cth);
+extern int upgrade_vars (ctf_dict_t *fp, ctf_header_t *hp);
 
 typedef unsigned int (*ctf_hash_fun) (const void *ptr);
 extern unsigned int ctf_hash_integer (const void *ptr);
@@ -960,15 +961,16 @@ extern ctf_link_sym_t *ctf_elf32_to_link_sym (ctf_dict_t *fp, ctf_link_sym_t *ds
 extern ctf_link_sym_t *ctf_elf64_to_link_sym (ctf_dict_t *fp, ctf_link_sym_t *dst,
 					      const Elf64_Sym *src, uint32_t symidx);
 
-ssize_t get_ctt_size_v2_unconverted (const ctf_dict_t *, const ctf_type_t *,
+extern ssize_t get_ctt_size_v2_unconverted (const ctf_dict_t *, const ctf_type_t *,
 				     ssize_t *sizep, ssize_t *incrementp);
-ssize_t get_ctt_size_v1 (const ctf_dict_t *fp, const ctf_type_t *tp,
+extern ssize_t get_ctt_size_v1 (const ctf_dict_t *fp, const ctf_type_t *tp,
 			 ssize_t *sizep, ssize_t *incrementp);
-ssize_t get_vbytes_v1 (ctf_dict_t *fp, const ctf_type_t *tp, ssize_t size);
-ssize_t get_vbytes_v2 (ctf_dict_t *fp, const ctf_type_t *tp, ssize_t size);
-void ctf_set_base (ctf_dict_t *fp, const ctf_header_t *hp, unsigned char *base);
-ssize_t get_ctt_size_v2 (const ctf_dict_t *fp, const ctf_type_t *tp,
+extern ssize_t get_vbytes_v1 (ctf_dict_t *fp, const ctf_type_t *tp, ssize_t size);
+extern ssize_t get_vbytes_v2 (ctf_dict_t *fp, const ctf_type_t *tp, ssize_t size);
+extern void ctf_set_base (ctf_dict_t *fp, const ctf_header_t *hp, unsigned char *base);
+extern ssize_t get_ctt_size_v2 (const ctf_dict_t *fp, const ctf_type_t *tp,
 			 ssize_t *sizep, ssize_t *incrementp);
+extern ctf_id_t ctf_variable_next_v3 (ctf_dict_t *fp, ctf_next_t **it, const char **name);
 
 /* Variables, all underscore-prepended. */
 

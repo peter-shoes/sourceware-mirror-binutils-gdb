@@ -79,6 +79,32 @@ upgrade_header_v3 (ctf_header_t *hp1)
   free(hp);
 }
 
+int
+upgrade_vars (ctf_dict_t *fp, ctf_header_t *hp)
+{
+  ctf_next_t *it = NULL;
+  ctf_id_t id;
+  ctf_error_t err;
+  const char *name = NULL;
+  printf("UPGRADE VARS\n");
+  while ((id = ctf_symbol_next(fp, &it, &name, 0)) != CTF_ERR)
+  { printf("%ld:::%s\n", id, name);
+    if ((err = ctf_add_section_variable(fp, ".bss.phony", name, ctf_type_linkage(fp, id), id, 0, -1)) == CTF_ERR)
+      {
+	printf(ctf_errmsg(err));
+	return err;
+      }
+  }
+
+  it = NULL;
+  while ((id = ctf_type_kind_next (fp, &it, CTF_K_VAR)) != CTF_ERR)
+  {
+	printf("DATASEC ID: %ld\n", id);
+	printf("name: %s\n", ctf_type_aname(fp, id));
+  }
+  return 0;
+}
+
 /* Set the version of the CTF file. */
 
 /* When this is reset, LCTF_* changes behaviour, but there is no guarantee that

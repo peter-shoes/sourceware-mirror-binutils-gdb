@@ -403,7 +403,7 @@ ctf_dump_v3_header (ctf_dict_t *fp, ctf_dump_state_t *state)
 		    ? "CTF_F_DYNSTR" : "") < 0)
 	goto err;
 
-      if (asprintf (&str, "Flags: 0x%x (%s)", hp->cth_flags, flagstr) < 0)
+      if (asprintf (&str, "Flags: 0x%x (%s)\n", hp->cth_flags, flagstr) < 0)
 	goto err;
       free (flagstr);
       ctf_dump_append (fp, state, str);
